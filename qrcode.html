@@ -13,6 +13,7 @@ h1{margin:0 0 4px;font-size:30px;line-height:1.1;font-weight:900}
 .sub{margin:0 0 18px;font-weight:700}
 #qr{display:flex;justify-content:center;padding:14px;background:#fff;border:3px solid var(--ink);border-radius:18px;margin:0 auto;width:fit-content}
 #qr img,#qr canvas{display:block;max-width:100%;height:auto}
+.passos{text-align:left;margin:16px auto 0;padding-left:22px;max-width:260px;font-weight:700;font-size:15px}.passos li{margin:4px 0}
 .url{margin:16px 0 4px;font-size:12px;word-break:break-all;opacity:.7}
 .tag{display:inline-block;margin-top:10px;background:var(--acc);color:#fff;border-radius:99px;padding:6px 16px;font-weight:800}
 button{margin-top:18px;width:100%;border:0;border-radius:14px;padding:13px;background:var(--ink);color:#fff;font:inherit;font-weight:800;cursor:pointer}
@@ -22,8 +23,9 @@ button{margin-top:18px;width:100%;border:0;border-radius:14px;padding:13px;backg
 <body>
 <div class="poster">
 <h1>Peça pelo celular</h1>
-<p class="sub">Aponte a câmera para o QR Code e faça seu pedido</p>
+<p class="sub">Aponte a câmera para o QR Code</p>
 <div id="qr"></div>
+<ol class="passos"><li>Escolha os produtos</li><li>Pague pelo Pix</li><li>Mostre o código ao atendente</li></ol>
 <div class="url" id="url"></div>
 <span class="tag">Açaí e muito mais</span>
 <button onclick="window.print()">Imprimir</button>

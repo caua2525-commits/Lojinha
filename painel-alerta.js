@@ -201,7 +201,7 @@ nav button[aria-current="page"]::before{filter:none;opacity:1;transform:translat
     var ds=[];for(var i=0;i<7;i++)ds.push(new Date(Date.now()-i*864e5).toLocaleDateString('sv-SE'));
     var m={};
     function add(id,n,q){var x=m[id]||(m[id]={n:n,q:0});x.q+=q}
-    (S2.sales||[]).forEach(function(s){if(ds.indexOf(s.d)<0)return;(s.items||[]).forEach(function(i){add(i.p,i.n,+i.q||0)})});
+    (S2.sales||[]).forEach(function(s){if(ds.indexOf(s.d)<0)return;(s.items||[]).forEach(function(i){if(i.p!=='avulso')add(i.p,i.n,+i.q||0)})});
     ds.forEach(function(d){var o=(S2.days||{})[d]||{};Object.keys(o).forEach(function(id){add(id,o[id].n,+o[id].q||0)})});
     var prods=S2.products||[],byId={};prods.forEach(function(p){byId[p.id]=p});
     var normais=[],extras=[];
@@ -607,4 +607,59 @@ window.__fb=window.__fb||(async function(){
   });
   addEventListener('online',religar);
   addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
+})();
+
+/* Venda rápida: mais vendidos, repetir última venda e venda por valor */
+(function(){
+  var tot=document.getElementById('tot');if(!tot)return;
+  var card=document.createElement('div');card.className='card';card.id='rapida';
+  card.innerHTML='<b>Venda rápida</b><div id="rtop"></div><div class="mut" style="margin-top:12px">Venda por valor (sem escolher produtos)</div><input id="vrv" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off" style="margin-top:6px"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px"><button class="pri" type="button" data-vv="din">Dinheiro</button><button class="pri" type="button" data-vv="pix">Pix</button><button class="pri" type="button" data-vv="car">Cartão</button></div>';
+  tot.after(card);
+  var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  function topVendidos(){
+    var lim=Date.now()-30*864e5,m={};
+    (S.sales||[]).forEach(function(s){if(!(s.t>=lim))return;(s.items||[]).forEach(function(i){if(i.p!=='avulso')m[i.p]=(m[i.p]||0)+(+i.q||0)})});
+    return Object.keys(m).map(function(id){return {id:id,q:m[id],p:P(id)}}).filter(function(x){return x.p&&x.p.qty>0}).sort(function(a,b){return b.q-a.q}).slice(0,8);
+  }
+  function ultima(){
+    var s=(S.sales||[]).slice().sort(function(a,b){return b.t-a.t})[0];
+    return s&&s.items&&s.items.some(function(i){return P(i.p)})?s:null;
+  }
+  function pintar(){
+    var top=topVendidos(),u=ultima(),h='';
+    if(top.length)h+='<div class="mut" style="margin-top:8px">Mais vendidos: toque para adicionar ao carrinho</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">'+top.map(function(x){return '<button class="sec" type="button" data-q="'+x.id+'" style="padding:8px 12px;text-align:left"><span>'+esc(x.p.name)+'</span><br><b>'+R(x.p.price)+'</b></button>'}).join('')+'</div>';
+    if(u)h+='<button class="sec" type="button" data-rep="1" style="width:100%;margin-top:10px">Repetir última venda</button>';
+    var el=document.getElementById('rtop');if(el&&el.innerHTML!==h)el.innerHTML=h;
+  }
+  card.addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;
+    if(b.dataset.q)addCart(b.dataset.q,1);
+    else if(b.dataset.rep){var u=ultima();if(!u)return;u.items.forEach(function(i){if(P(i.p))addCart(i.p,+i.q||1)})}
+    else if(b.dataset.vv){
+      var inp=document.getElementById('vrv'),v=num(inp.value);
+      if(!(v>0)){msg('Digite o valor da venda.');return}
+      var t=rd(v);
+      S.sales.push({id:uid(),t:Date.now(),d:today(),pay:b.dataset.vv,tot:t,rec:t,cid:undefined,items:[{p:'avulso',n:'Venda avulsa',q:1,pr:t,c:0}]});
+      inp.value='';save();render();msg('Venda de '+R(t)+' registrada ('+PL[b.dataset.vv]+').');
+    }
+  });
+  new MutationObserver(pintar).observe(tot,{childList:true});
+  pintar();setTimeout(pintar,500);
+})();
+
+/* Som quando chega pedido novo (autoatendimento no balcão) */
+(function(){
+  var vistos=null,t0=Date.now();
+  function bip(){
+    try{
+      var C=window.AudioContext||window.webkitAudioContext,a=new C(),t=a.currentTime;
+      [880,1175,1319].forEach(function(f,i){var o=a.createOscillator(),g=a.createGain(),s=t+i*.16;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(.3,s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+.3);o.connect(g);g.connect(a.destination);o.start(s);o.stop(s+.32)});
+    }catch(e){}
+  }
+  setInterval(function(){
+    var po=window.__pedidos?window.__pedidos():null;if(!po)return;
+    var ids=Object.keys(po);
+    if(vistos===null||Date.now()-t0<6000){vistos=vistos||{};ids.forEach(function(k){vistos[k]=1});return}
+    ids.forEach(function(k){if(!vistos[k]){vistos[k]=1;if(po[k].st==='novo')bip()}});
+  },2000);
 })();
