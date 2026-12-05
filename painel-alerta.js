@@ -51,7 +51,7 @@ function mark(){
       var b=card.querySelector('button[data-id]');if(!b)return;
       var o=ords[b.dataset.id];if(!o||['novo','sep','pronto'].indexOf(o.st)<0)return;
       if(o.obs&&!card.querySelector('.obs3')){var rh=card.querySelector('.rh'),ob=document.createElement('div');ob.className='obs3';ob.textContent='Obs: '+o.obs;ob.style.cssText='background:#fff3b0;color:#5a4000;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;font-weight:700';if(rh)rh.after(ob)}
-      var ex=[];if(o.ret)ex.push('Retirada: '+o.ret);if(o.pay==='din'&&o.troco>o.total)ex.push('Troco para '+R(o.troco)+': devolver '+R(o.troco-o.total));
+      var ex=[];if(o.ret&&!/^em\s+\d+\s*(min|hora)/i.test(o.ret))ex.push('Retirada: '+o.ret);if(o.pay==='din'&&o.troco>o.total)ex.push('Troco para '+R(o.troco)+': devolver '+R(o.troco-o.total));
       if(ex.length&&!card.querySelector('.ret3')){var rh2=card.querySelector('.rh'),r3=document.createElement('div');r3.className='ret3';r3.textContent=ex.join(' | ');r3.style.cssText='background:#e3ecff;color:#10295a;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;font-weight:700';if(rh2)rh2.after(r3)}
       var t=problema(o);if(!t)return;
       var d=document.createElement('div');d.className='alerta';
@@ -675,4 +675,47 @@ window.__fb=window.__fb||(async function(){
     var s=lg.querySelector('svg');if(!s)return;
     n++;s.style.transition='transform 1s cubic-bezier(.25,.9,.3,1)';s.style.transform='rotateY('+(n*360)+'deg)';
   });
+})();
+
+/* Retirada: contagem dos minutos e aviso de que o cliente quer retirar antes */
+(function(){
+  var list=document.getElementById('plist');if(!list)return;
+  var t0=Date.now(),visto=null;
+  var hhmm=function(t){return new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+  function minutos(ret){var m=/em\s+(\d+)\s*min/i.exec(ret||'');if(m)return +m[1];if(/em\s+1\s*hora/i.test(ret||''))return 60;return 0}
+  function cor(ms){return ms<0?['#ffd9d6','#7d1a12']:ms<5*60000?['#fff3b0','#5a4000']:['#e3ecff','#10295a']}
+  function texto(dl){var ms=dl-Date.now();if(ms<=0)return 'Passou do horário de retirada ('+hhmm(dl)+') há '+Math.max(1,Math.floor(-ms/60000))+' min';return 'Retirada em '+Math.ceil(ms/60000)+' min (às '+hhmm(dl)+')'}
+  function atualiza(el){var dl=+el.dataset.dl,c=cor(dl-Date.now());el.textContent=texto(dl);el.style.background=c[0];el.style.color=c[1]}
+  function bip(){
+    try{var C=window.AudioContext||window.webkitAudioContext,a=new C(),t=a.currentTime;
+      [1047,784,1047].forEach(function(f,i){var o=a.createOscillator(),g=a.createGain(),s=t+i*.18;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(.3,s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+.3);o.connect(g);g.connect(a.destination);o.start(s);o.stop(s+.32)})}catch(e){}
+  }
+  function marca(){
+    var ords=window.__pedidos?window.__pedidos():{};
+    list.querySelectorAll('.row').forEach(function(card){
+      var b=card.querySelector('button[data-id]');if(!b)return;
+      var o=ords[b.dataset.id];if(!o)return;
+      var rh=card.querySelector('.rh'),m=minutos(o.ret);
+      if(m&&['novo','sep'].indexOf(o.st)>=0&&!card.querySelector('.rcd3')&&rh){
+        var el=document.createElement('div');el.className='rcd3';el.dataset.dl=o.t+m*60000;
+        el.style.cssText='border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;font-weight:800';atualiza(el);rh.after(el);
+      }
+      if(o.adiantar&&!card.querySelector('.adi3')&&rh){
+        var a=document.createElement('div');a.className='adi3';a.textContent='Cliente quer retirar antes do horário!';
+        a.style.cssText='background:#d9480f;color:#fff;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;font-weight:800';rh.after(a);
+      }
+    });
+  }
+  new MutationObserver(marca).observe(list,{childList:true});
+  setInterval(function(){list.querySelectorAll('.rcd3').forEach(atualiza);marca()},5000);
+  setInterval(function(){
+    var po=window.__pedidos?window.__pedidos():null;if(!po)return;
+    var ids=Object.keys(po).filter(function(k){return po[k].adiantar});
+    if(visto===null||Date.now()-t0<6000){visto=visto||{};ids.forEach(function(k){visto[k]=1});return}
+    ids.forEach(function(k){
+      if(visto[k])return;visto[k]=1;bip();
+      var e=document.getElementById('msg');if(e){e.textContent='O cliente '+(po[k].name||'')+' quer retirar antes!';setTimeout(function(){e.textContent=''},6000)}
+      if(navigator.vibrate)navigator.vibrate([200,100,200]);
+    });
+  },3000);
 })();

@@ -337,7 +337,7 @@ window.__fb=window.__fb||(async function(){
     x.Au.onAuthStateChanged(x.auth,function(u){
       if(un){un();un=null}
       if(!u)return;
-      un=x.F.onSnapshot(x.F.doc(x.db,'config','loja'),function(s){cfg=s.data()||{};pill.hidden=false;pintar()},function(){});
+      un=x.F.onSnapshot(x.F.doc(x.db,'config','loja'),function(s){cfg=s.data()||{};window.__cfg=cfg;pill.hidden=false;pintar()},function(){});
     });
   });
 })();
@@ -787,4 +787,58 @@ footer.mut{opacity:.55;font-size:11px}
   }
   window.__onImgs=fotos;
   new MutationObserver(fotos).observe(ci,{childList:true});fotos();
+})();
+
+/* Retirada: contagem dos minutos e aviso "quero retirar antes" */
+(function(){
+  var list=document.getElementById('olist');if(!list)return;
+  var ords={},ctx=null,un=null,K='adiou',adiou={};
+  try{adiou=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
+  var R=function(v){return (+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
+  var hhmm=function(t){return new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+  function say(t){var m=document.getElementById('msg');if(!m)return;m.textContent=t;clearTimeout(say.t);say.t=setTimeout(function(){m.textContent=''},5000)}
+  function minutos(ret){var m=/em\s+(\d+)\s*min/i.exec(ret||'');if(m)return +m[1];if(/em\s+1\s*hora/i.test(ret||''))return 60;return 0}
+  function texto(dl){var ms=dl-Date.now(),min=Math.ceil(ms/60000);return ms>60000?'Retirada em '+min+' min (às '+hhmm(dl)+')':ms>0?'Retirada em instantes (às '+hhmm(dl)+')':'Já pode retirar (marcado para '+hhmm(dl)+')'}
+  function tick(){
+    list.querySelectorAll('.rcd').forEach(function(d){
+      var dl=+d.dataset.dl,t=d.querySelector('.rt'),b=d.querySelector('button'),o=ords[d.dataset.oid],ja=adiou[d.dataset.oid]||(o&&o.adiantar);
+      if(t)t.textContent=texto(dl);
+      if(b){b.disabled=!!ja;b.textContent=ja?'Aviso enviado':'Quero retirar antes';b.hidden=(dl-Date.now()<60000)&&!ja}
+    });
+  }
+  function pintar(){
+    var arr=Object.keys(ords).map(function(k){var o=ords[k];o.id=k;return o}).sort(function(a,b){return b.t-a.t});
+    var rows=list.querySelectorAll(':scope>.row');
+    if(!rows.length||rows.length!==arr.length)return;
+    rows.forEach(function(r,i){
+      var o=arr[i];if(['novo','sep'].indexOf(o.st)<0||r.querySelector('.rcd'))return;
+      var m=minutos(o.ret);if(!m)return;
+      var t=r.querySelector('.rh b');if(!t||t.textContent!==R(o.total))return;
+      var d=document.createElement('div');d.className='rcd';d.dataset.dl=o.t+m*60000;d.dataset.oid=o.id;
+      d.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--soft);border-radius:12px;padding:10px 12px;margin:8px 0';
+      d.innerHTML='<b class="rt" style="font-size:14px"></b><button type="button" class="sec" style="padding:7px 12px;font-size:13px"></button>';
+      var rh=r.querySelector('.rh');if(rh)rh.after(d);
+    });
+    tick();
+  }
+  list.addEventListener('click',function(e){
+    var b=e.target.closest('.rcd button');if(!b)return;
+    var d=b.closest('.rcd'),id=d.dataset.oid,o=ords[id];if(!o||adiou[id])return;
+    adiou[id]=1;try{localStorage.setItem(K,JSON.stringify(adiou))}catch(x){}
+    tick();
+    var cfg=window.__cfg||{};
+    if(cfg.ntfy)fetch('https://ntfy.sh/'+encodeURIComponent(cfg.ntfy)+'/publish?title='+encodeURIComponent('Cliente quer retirar antes')+'&priority=high&tags=bell&message='+encodeURIComponent('O cliente '+(o.name||'')+' quer retirar o pedido de '+R(o.total)+' antes do horário marcado (às '+hhmm(+d.dataset.dl)+').'),{mode:'no-cors'}).catch(function(){});
+    if(ctx)ctx.F.updateDoc(ctx.F.doc(ctx.db,'orders',id),{adiantar:Date.now()}).catch(function(){});
+    say('Aviso enviado à loja!');
+  });
+  new MutationObserver(pintar).observe(list,{childList:true});
+  setInterval(tick,15000);
+  window.__fb.then(function(x){
+    if(!x)return;ctx=x;
+    x.Au.onAuthStateChanged(x.auth,function(u){
+      if(un){un();un=null}ords={};
+      if(!u)return;
+      un=x.F.onSnapshot(x.F.query(x.F.collection(x.db,'orders'),x.F.where('uid','==',u.uid)),function(s){ords={};s.forEach(function(d){ords[d.id]=d.data()});pintar()},function(){});
+    });
+  });
 })();
