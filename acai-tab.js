@@ -660,3 +660,131 @@ window.__fb=window.__fb||(async function(){
   grid.addEventListener('pointermove',function(e){if(cur)inclinar(cur,e)});
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){grid.addEventListener(ev,soltar)});
 })();
+
+/* ===== Visual profissional da loja do cliente ===== */
+(function(){
+  var css=`
+:root{--sh2:0 2px 4px rgba(120,53,15,.06),0 10px 26px rgba(120,53,15,.12)}
+body{background:var(--bg)}
+header{position:relative;overflow:hidden}
+header::before{content:"";position:absolute;right:-46px;top:-56px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.12)}
+header::after{content:"";position:absolute;left:-34px;bottom:-64px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.08)}
+header>*{position:relative;z-index:1}
+.card,.row{border:1.5px solid rgba(154,52,18,.16);border-radius:20px;box-shadow:var(--sh2)}
+input,select{border:1.5px solid rgba(154,52,18,.26);border-radius:14px}
+.search input{border-radius:99px;background:var(--card);box-shadow:var(--sh2)}
+#tabs{border:0;border-radius:18px;box-shadow:var(--sh2);padding:4px;gap:4px;background:var(--card)}
+#tabs button{border:0!important;border-radius:14px;transition:background .25s,color .25s,box-shadow .25s}
+#tabs button[aria-pressed="true"]{box-shadow:0 6px 14px rgba(154,52,18,.32)}
+.chips button{border:1.5px solid rgba(154,52,18,.22);box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.chips button[aria-pressed="true"]{background:linear-gradient(135deg,#e8590c,#f76707);border-color:transparent;color:#fff}
+.grid{gap:12px}
+#grid:not(.list) .tile{border:0;border-radius:20px;box-shadow:var(--sh2);background:var(--card);position:relative}
+#grid:not(.list) .timg{border-bottom:0;border-radius:20px 20px 0 0}
+#grid:not(.list) .tile .act{order:2;display:flex;flex-direction:column;align-items:flex-end;gap:4px;width:auto;margin-top:-22px;padding:0 10px 0 0;position:relative;z-index:2}
+#grid:not(.list) .tile .info{order:3;padding:6px 12px 12px;gap:3px}
+#grid:not(.list) .addb{width:44px;height:44px;padding:0;border-radius:50%;font-size:0;display:flex;align-items:center;justify-content:center;background:var(--acc);box-shadow:0 6px 14px rgba(154,52,18,.38)}
+#grid:not(.list) .addb::after{content:"+";font-size:28px;font-weight:700;line-height:1;color:var(--acci)}
+#grid:not(.list) .addb:disabled,#grid:not(.list) .addb.avisar{width:auto;height:auto;margin-top:0;font-size:11px;padding:6px 12px;border-radius:99px;box-shadow:none}
+#grid:not(.list) .addb:disabled::after,#grid:not(.list) .addb.avisar::after{content:none}
+#grid:not(.list) .stp{background:var(--card);border:0;border-radius:99px;padding:3px;box-shadow:0 6px 14px rgba(154,52,18,.28)}
+#grid:not(.list) .stp button{width:32px;height:32px;border-radius:50%}
+.pi{font-size:26px}
+.st{background:rgba(217,72,15,.1);padding:2px 8px;border-radius:99px;width:fit-content}
+#cart{border:0;border-radius:26px 26px 0 0;box-shadow:0 -14px 44px rgba(0,0,0,.28)}
+#cart::before{content:"";display:block;width:44px;height:5px;border-radius:99px;background:rgba(0,0,0,.16);margin:-4px auto 2px;flex:none}
+#bar{border-radius:20px;box-shadow:0 12px 28px rgba(154,52,18,.4)}
+.ci>span:not(.step){display:flex;align-items:center;gap:10px;min-width:0}
+.cth{width:42px;height:42px;border-radius:12px;object-fit:cover;flex:none;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--mut)}
+footer.mut{opacity:.55;font-size:11px}
+#destaques{margin:0 0 12px}
+#destaques .dh{font:400 20px "Alfa Slab One",Georgia,serif;margin:2px 2px 8px}
+#destaques .dscroll{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 12px;scrollbar-width:none}
+#destaques .dscroll::-webkit-scrollbar{display:none}
+.dcard{flex:none;width:138px;scroll-snap-align:start;border:0;border-radius:18px;background:var(--card);box-shadow:var(--sh2);padding:0 0 10px;text-align:left;overflow:hidden;position:relative;display:flex;flex-direction:column;gap:2px}
+.dcard .di{width:100%;aspect-ratio:1/1;object-fit:cover;display:flex;align-items:center;justify-content:center;background:var(--soft);font:400 38px "Alfa Slab One",serif;color:var(--mut)}
+.dcard .dn{font-weight:800;font-size:13px;line-height:1.2;padding:8px 10px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+.dcard .dp{font:400 20px "Alfa Slab One",serif;color:var(--acc);padding:0 10px}
+.dcard .dt{position:absolute;top:8px;left:8px;color:#fff;font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.dcard:active{transform:scale(.97)}
+@media (prefers-color-scheme:dark){
+  :root{--sh2:0 2px 4px rgba(0,0,0,.35),0 10px 26px rgba(0,0,0,.35)}
+  .card,.row{border-color:rgba(255,138,61,.28)}
+  input,select{border-color:rgba(255,138,61,.35)}
+  .chips button{border-color:rgba(255,138,61,.3)}
+}
+@media (prefers-reduced-motion:reduce){.dcard:active{transform:none}}
+`;
+  var st=document.createElement('style');st.id='tema-pro';st.textContent=css;document.head.appendChild(st);
+})();
+
+/* Destaques: carrossel com os produtos que têm selo (Novo, Mais pedido, Promoção) */
+(function(){
+  var sec=document.getElementById('sec-loja'),srow=sec&&sec.querySelector('.srow');if(!sec||!srow)return;
+  var box=document.createElement('div');box.id='destaques';box.hidden=true;sec.insertBefore(box,srow);
+  var byId={},selos={},un=[];window.__imgs=window.__imgs||{};
+  var nz=function(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,'').trim()};
+  var fora=function(c){c=nz(c);return c==='acai'||c.indexOf('ingrediente')===0||c.indexOf('cobertura')===0};
+  var R=function(v){return (+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
+  var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var COR={promo:['#ff7a00','Promoção',0],novo:['#1b7a4a','Novo',1],mais:['#d8232a','Mais pedido',2]};
+  function press(id){var b=document.createElement('button');b.dataset.a='add';b.dataset.id=id;b.hidden=true;document.body.appendChild(b);b.click();b.remove()}
+  function pintar(){
+    var l=Object.keys(selos).map(function(id){var p=byId[id],s=selos[id];return p&&s&&COR[s.t]&&p.qty>0&&!fora(p.cat)?{id:id,p:p,s:s}:null}).filter(Boolean).sort(function(a,b){return COR[a.s.t][2]-COR[b.s.t][2]}).slice(0,10);
+    box.hidden=!l.length;if(!l.length){box.innerHTML='';return}
+    box.innerHTML='<div class="dh">Destaques</div><div class="dscroll">'+l.map(function(x){var p=x.p;return '<button type="button" class="dcard" data-dest="'+x.id+'">'+(p.img?'<img class="di" src="'+p.img+'" alt="">':'<span class="di">'+esc(p.name.slice(0,1).toUpperCase())+'</span>')+'<span class="dt" style="background:'+COR[x.s.t][0]+'">'+COR[x.s.t][1]+'</span><span class="dn">'+esc(p.name)+'</span><span class="dp">'+R(p.price)+'</span></button>'}).join('')+'</div>';
+  }
+  box.addEventListener('click',function(e){var b=e.target.closest('[data-dest]');if(!b)return;press(b.dataset.dest);if(navigator.vibrate)navigator.vibrate(10)});
+  window.__fb.then(function(x){
+    if(!x)return;
+    x.Au.onAuthStateChanged(x.auth,function(u){
+      un.forEach(function(f){f()});un=[];
+      if(!u)return;
+      un.push(x.F.onSnapshot(x.F.collection(x.db,'products'),function(s){
+        byId={};s.forEach(function(d){var v=d.data();byId[d.id]={name:String(v.name||'').trim(),price:+v.price||0,qty:+v.qty||0,cat:v.cat||'',img:v.img||''};if(v.img)window.__imgs[byId[d.id].name]=v.img});
+        pintar();if(window.__onImgs)window.__onImgs();
+      },function(){}));
+      un.push(x.F.onSnapshot(x.F.doc(x.db,'config','selos'),function(s){selos=s.data()||{};pintar()},function(){}));
+    });
+  });
+})();
+
+/* Animação: o produto voa até o carrinho */
+(function(){
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.addb[data-a="add"],.dcard[data-dest]');
+    if(!b||b.disabled||!b.animate)return;
+    var r=b.getBoundingClientRect(),x0=r.left+r.width/2,y0=r.top+r.height/2;
+    setTimeout(function(){
+      var bar=document.getElementById('bar'),x1=innerWidth/2,y1=innerHeight-40;
+      if(bar&&!bar.hidden){var q=bar.getBoundingClientRect();x1=q.left+q.width/2;y1=q.top+q.height/2}
+      var d=document.createElement('div');
+      d.style.cssText='position:fixed;left:'+(x0-9)+'px;top:'+(y0-9)+'px;width:18px;height:18px;border-radius:50%;background:var(--acc);box-shadow:0 4px 10px rgba(0,0,0,.35);z-index:400;pointer-events:none';
+      document.body.appendChild(d);
+      var a=d.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:'translate('+((x1-x0)*.5)+'px,'+((y1-y0)*.5-60)+'px) scale(1.2)',opacity:1,offset:.45},{transform:'translate('+(x1-x0)+'px,'+(y1-y0)+'px) scale(.3)',opacity:.4}],{duration:560,easing:'cubic-bezier(.4,0,.6,1)'});
+      a.onfinish=function(){d.remove();var bb=document.getElementById('bar');if(bb&&bb.animate)bb.animate([{transform:'scale(1)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],{duration:260})};
+    },30);
+    if(navigator.vibrate)navigator.vibrate(8);
+  },true);
+})();
+
+/* Foto do produto na lista do carrinho */
+(function(){
+  var ci=document.getElementById('citems');if(!ci)return;
+  function fotos(){
+    var img=window.__imgs||{};
+    ci.querySelectorAll('.ci').forEach(function(r){
+      var n=r.querySelector('span:not(.step)');if(!n)return;
+      var texto='';n.childNodes.forEach(function(c){if(c.nodeType===3)texto+=c.nodeValue});texto=texto.trim();
+      var src=img[texto]||'',old=n.querySelector('.cth');
+      if(old&&((old.tagName==='IMG'&&old.getAttribute('src')===src)||(old.tagName==='SPAN'&&!src)))return;
+      if(old)old.remove();
+      var t=document.createElement(src?'img':'span');t.className='cth';
+      if(src){t.src=src;t.alt=''}else{t.textContent=texto.slice(0,1).toUpperCase()}
+      n.insertBefore(t,n.firstChild);
+    });
+  }
+  window.__onImgs=fotos;
+  new MutationObserver(fotos).observe(ci,{childList:true});fotos();
+})();
