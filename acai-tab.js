@@ -272,9 +272,10 @@ window.__fb=window.__fb||(async function(){
   try{if(sessionStorage.getItem('splash'))return;sessionStorage.setItem('splash','1')}catch(e){}
   if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   var lg=document.getElementById('logo'),t=document.getElementById('ttl');if(!lg)return;
+  var ks=document.createElement('style');ks.textContent='@keyframes moeda{0%{opacity:0;transform:rotateY(-720deg) scale(.4)}55%{opacity:1}100%{opacity:1;transform:rotateY(0) scale(1)}}';document.head.appendChild(ks);
   var o=document.createElement('div');o.id='splash';
-  o.style.cssText='position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);transition:opacity .5s ease,transform .5s ease';
-  var d=document.createElement('div');d.style.cssText='width:170px;height:170px;filter:drop-shadow(0 14px 18px rgba(16,41,90,.3));animation:logoIn .8s cubic-bezier(.2,1.3,.4,1) both';d.innerHTML=lg.innerHTML;
+  o.style.cssText='perspective:900px;position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);transition:opacity .5s ease,transform .5s ease';
+  var d=document.createElement('div');d.style.cssText='width:170px;height:170px;filter:drop-shadow(0 14px 18px rgba(16,41,90,.3));animation:moeda 1.3s cubic-bezier(.2,.9,.3,1) both';d.innerHTML=lg.innerHTML;
   var n=document.createElement('div');n.textContent=t?t.textContent:'';n.style.cssText='font:400 30px "Alfa Slab One",Georgia,serif;color:var(--ink);text-align:center;padding:0 20px';
   o.appendChild(d);o.appendChild(n);document.body.appendChild(o);
   setTimeout(function(){o.style.opacity='0';o.style.transform='scale(1.04)';setTimeout(function(){o.remove()},520)},1300);
@@ -627,4 +628,35 @@ window.__fb=window.__fb||(async function(){
   });
   addEventListener('online',religar);
   addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
+})();
+
+
+/* Toque no logo: a moeda gira em 3D */
+(function(){
+  var lg=document.getElementById('logo');if(!lg)return;
+  lg.style.perspective='500px';lg.style.cursor='pointer';
+  var n=0;
+  lg.addEventListener('click',function(){
+    var s=lg.querySelector('svg');if(!s)return;
+    n++;s.style.transition='transform 1s cubic-bezier(.25,.9,.3,1)';s.style.transform='rotateY('+(n*360)+'deg)';
+  });
+})();
+
+
+/* Cartões de produto com efeito 3D ao tocar */
+(function(){
+  var grid=document.getElementById('grid');if(!grid)return;
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  var st=document.createElement('style');
+  st.textContent='#grid .tile{transition:transform .25s ease,box-shadow .25s ease;will-change:transform}#grid .tile.tilt{box-shadow:0 14px 22px rgba(154,52,18,.28);transition:transform .08s ease-out,box-shadow .2s}';
+  document.head.appendChild(st);
+  var cur=null;
+  function inclinar(t,e){
+    var r=t.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+    t.style.transform='perspective(520px) rotateX('+(-y*16)+'deg) rotateY('+(x*16)+'deg) scale(.97)';
+  }
+  function soltar(){if(cur){cur.classList.remove('tilt');cur.style.transform='';cur=null}}
+  grid.addEventListener('pointerdown',function(e){var t=e.target.closest('.tile');if(!t)return;cur=t;t.classList.add('tilt');inclinar(t,e)});
+  grid.addEventListener('pointermove',function(e){if(cur)inclinar(cur,e)});
+  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){grid.addEventListener(ev,soltar)});
 })();
