@@ -87,7 +87,7 @@ html,body{overscroll-behavior-y:contain}
 <div id="ingb"><b>Escolha os ingredientes</b><div id="ings" class="chips2"></div><b id="cth" style="display:block;margin-top:14px" hidden>Escolha a cobertura</b><div id="cobs" class="chips2"></div></div>
 <div class="shf"><label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin-bottom:6px"><input type="checkbox" id="favck" style="width:20px;height:20px"> Salvar como meu açaí de sempre</label><button class="pri" id="addc" type="button">Adicionar ao pedido</button></div>
 </div>
-<div id="cartw" class="card" hidden><div class="sh"><b>Seu pedido</b><button class="x" id="cartx" type="button" aria-label="Fechar">×</button></div><div id="cups"></div><div style="display:flex;gap:8px;margin-top:8px"><input id="cup2" placeholder="Cupom de desconto" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);font:inherit"><button id="cupb2" class="sec" type="button" style="width:auto;margin-top:0;padding:0 16px">Aplicar</button></div><select id="ret2" style="width:100%;margin-top:8px;border:2px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);font:inherit"><option value="">Retirada: o quanto antes</option><option value="Em 15 minutos">Em 15 minutos</option><option value="Em 30 minutos">Em 30 minutos</option><option value="Em 1 hora">Em 1 hora</option></select><input id="retdt2" type="datetime-local" hidden style="width:100%;margin-top:8px;border:2px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);font:inherit"><input id="obs2" maxlength="140" placeholder="Observação (opcional): sem granola, calda à parte" autocomplete="off" style="width:100%;margin-top:8px;border:2px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);font:inherit"><button class="pri" id="go"></button><div class="mut" style="margin-top:8px">O pagamento é por Pix. O código aparece logo depois de enviar o pedido.</div></div>
+<div id="cartw" class="card" hidden><div class="sh"><b>Seu pedido</b><button class="x" id="cartx" type="button" aria-label="Fechar">×</button></div><div id="cups"></div><button class="sec" id="addmais" type="button">+ Adicionar outro açaí</button><div style="display:flex;gap:8px;margin-top:8px"><input id="cup2" placeholder="Cupom de desconto" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);font:inherit"><button id="cupb2" class="sec" type="button" style="width:auto;margin-top:0;padding:0 16px">Aplicar</button></div><select id="ret2" style="width:100%;margin-top:8px;border:2px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);font:inherit"><option value="">Retirada: o quanto antes</option><option value="Em 15 minutos">Em 15 minutos</option><option value="Em 30 minutos">Em 30 minutos</option><option value="Em 1 hora">Em 1 hora</option></select><input id="retdt2" type="datetime-local" hidden style="width:100%;margin-top:8px;border:2px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);font:inherit"><input id="obs2" maxlength="140" placeholder="Observação (opcional): sem granola, calda à parte" autocomplete="off" style="width:100%;margin-top:8px;border:2px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--card);color:var(--ink);font:inherit"><button class="pri" id="go"></button><div class="mut" style="margin-top:8px">O pagamento é por Pix. O código aparece logo depois de enviar o pedido.</div></div>
 <h2>Pedidos em andamento</h2>
 <div id="orders"></div>
 <button class="sec" id="nt" hidden>Ativar avisos neste celular</button>
@@ -292,6 +292,7 @@ function restoreState(){
     if(cups.length<antes)msg('Alguns açaís do seu pedido não estão mais disponíveis.')
   }catch(e){}
 }
+const semEstoque=c=>{const u={};[...cups,c].forEach(x=>[x.b,...x.i].forEach(id=>u[id]=(u[id]||0)+1));storeItems().forEach(i=>u[i.p]=(u[i.p]||0)+i.q);return Object.keys(u).find(id=>!P(id)||u[id]>P(id).qty)};
 const FK=()=>'fav_'+(me?me.uid:'x');
 const getFav=()=>{try{return JSON.parse(localStorage.getItem(FK())||'null')}catch(e){return null}};
 const setFav=f=>{try{f?localStorage.setItem(FK(),JSON.stringify(f)):localStorage.removeItem(FK())}catch(e){}};
@@ -339,7 +340,7 @@ function render(){
   if(!cups.length)cartOpen=false;
   $('#cartw').hidden=!(cups.length&&cartOpen);$('#scrim').hidden=!(base||(cups.length&&cartOpen));
   $('#bar2').hidden=!(cups.length&&!base&&!cartOpen);$('#b2n').textContent=cups.length+(cups.length==1?' açaí':' açaís');saveState();
-  $('#cups').innerHTML=cups.map((c,k)=>`<div class="cup"><span><b>${esc(P(c.b)?P(c.b).name:'Açaí')}</b><br><span class="mut">${c.i.map(id=>esc(P(id)?P(id).name:'')).join(', ')||'Sem ingredientes'}</span></span><span><b>${R(cupTot(c))}</b><br><button class="del" data-r="${k}">Remover</button></span></div>`).join('')+store.map(i=>`<div class="cup"><span>${i.q}x ${esc(i.n)}<br><span class="mut">Item da loja</span></span><b>${R(i.pr*i.q)}</b></div>`).join('');
+  $('#cups').innerHTML=cups.map((c,k)=>`<div class="cup"><span><b>${esc(P(c.b)?P(c.b).name:'Açaí')}</b><br><span class="mut">${c.i.map(id=>esc(P(id)?P(id).name:'')).join(', ')||'Sem ingredientes'}</span></span><span><b>${R(cupTot(c))}</b><br><button class="del" data-dup="${k}">Mais um igual</button> <button class="del" data-r="${k}">Remover</button></span></div>`).join('')+store.map(i=>`<div class="cup"><span>${i.q}x ${esc(i.n)}<br><span class="mut">Item da loja</span></span><b>${R(i.pr*i.q)}</b></div>`).join('');
   const dsc0=cups.length?cupDesc(tot):0;$('#go').textContent='Fazer pedido: '+R(tot-dsc0)+(dsc0>0?' (cupom aplicado)':'');$('#b2t').textContent=R(tot-dsc0);
   const isA=i=>{const p=P(i.p),c=p?nz(p.cat):'';return c==='acai'||c.indexOf('ingrediente')===0||c.indexOf('cobertura')===0};
   const ac=orders.filter(o=>ST[o.st]&&(o.items||[]).some(isA)).sort((a,b)=>b.t-a.t);
@@ -380,8 +381,14 @@ document.addEventListener('click',async e=>{
       const c={b:base,i:[...pick]},u={};[...cups,c].forEach(x=>[x.b,...x.i].forEach(id=>u[id]=(u[id]||0)+1));
       storeItems().forEach(i=>u[i.p]=(u[i.p]||0)+i.q);
       const bad=Object.keys(u).find(id=>!P(id)||u[id]>P(id).qty);
-      if(bad){msg('Sem estoque suficiente de '+(P(bad)?P(bad).name:'um item')+'.');return}
-      const sv=$('#favck').checked;cups.push(c);if(sv)setFav({b:c.b,i:c.i});$('#favck').checked=false;base=null;pick=new Set();render();msg('Açaí adicionado ao pedido.'+(sv?' Salvo como meu açaí de sempre.':''))}
+      if(bad){msg('Sem estoque suficiente de '+(P(bad)?P(bad).name+' (restam '+P(bad).qty+')':'um item')+'.');return}
+      const sv=$('#favck').checked;cups.push(c);if(sv)setFav({b:c.b,i:c.i});$('#favck').checked=false;base=null;pick=new Set();render();msg('Açaí adicionado! Para pedir outro, escolha um tamanho.'+(sv?' Salvo como meu açaí de sempre.':''))}
+    else if(b.dataset.dup!==undefined){
+      const c0=cups[+b.dataset.dup];if(!c0)return;
+      const c={b:c0.b,i:[...c0.i]},bad=semEstoque(c);
+      if(bad){msg('Sem estoque suficiente de '+(P(bad)?P(bad).name+' (restam '+P(bad).qty+')':'um item')+'.');return}
+      cups.splice(+b.dataset.dup+1,0,c);render();msg('Outro açaí igual adicionado.')}
+    else if(b.id==='addmais'){cartOpen=false;render();const el=$('#bases');if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}
     else if(b.dataset.r){cups.splice(+b.dataset.r,1);render()}
     else if(b.id==='favadd'){
       const f=getFav();if(!f)return;
@@ -389,7 +396,7 @@ document.addEventListener('click',async e=>{
       const ing=f.i.filter(id=>P(id)&&P(id).qty>0),lost=f.i.length-ing.length,c={b:f.b,i:ing},u={};
       [...cups,c].forEach(x=>[x.b,...x.i].forEach(id=>u[id]=(u[id]||0)+1));storeItems().forEach(i=>u[i.p]=(u[i.p]||0)+i.q);
       const bad=Object.keys(u).find(id=>!P(id)||u[id]>P(id).qty);
-      if(bad){msg('Sem estoque suficiente de '+(P(bad)?P(bad).name:'um item')+'.');return}
+      if(bad){msg('Sem estoque suficiente de '+(P(bad)?P(bad).name+' (restam '+P(bad).qty+')':'um item')+'.');return}
       cups.push(c);render();msg('Açaí adicionado ao pedido.'+(lost?' '+lost+(lost==1?' item sem estoque ficou de fora.':' itens sem estoque ficaram de fora.'):''))}
     else if(b.id==='favrm'){setFav(null);render();msg('Favorito removido.')}
     else if(b.id==='shx'){base=null;pick=new Set();render()}

@@ -842,3 +842,31 @@ footer.mut{opacity:.55;font-size:11px}
     });
   });
 })();
+
+/* Senha do pedido: número da fila, que o atendente chama */
+(function(){
+  var list=document.getElementById('olist');if(!list)return;
+  var ords={},un=null;
+  var R=function(v){return (+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
+  function pintar(){
+    var arr=Object.keys(ords).map(function(k){var o=ords[k];o.id=k;return o}).sort(function(a,b){return b.t-a.t});
+    var rows=list.querySelectorAll(':scope>.row');
+    if(!rows.length||rows.length!==arr.length)return;
+    rows.forEach(function(r,i){
+      var o=arr[i];if(['novo','sep','pronto'].indexOf(o.st)<0||!o.num)return;
+      var t=r.querySelector('.rh b'),rh=r.querySelector('.rh');if(!t||!rh||t.textContent!==R(o.total))return;
+      var d=r.querySelector('.senha'),txt=o.st==='pronto'?'Senha '+o.num+' pronta! Pode retirar.':'Sua senha: '+o.num;
+      if(!d){d=document.createElement('div');d.className='senha';d.style.cssText='background:var(--btn);color:var(--btni);border-radius:14px;padding:10px 12px;margin:8px 0;text-align:center;font:400 22px "Alfa Slab One",Georgia,serif';rh.after(d)}
+      if(d.textContent!==txt)d.textContent=txt;
+    });
+  }
+  new MutationObserver(pintar).observe(list,{childList:true});
+  window.__fb.then(function(x){
+    if(!x)return;
+    x.Au.onAuthStateChanged(x.auth,function(u){
+      if(un){un();un=null}ords={};
+      if(!u)return;
+      un=x.F.onSnapshot(x.F.query(x.F.collection(x.db,'orders'),x.F.where('uid','==',u.uid)),function(s){ords={};s.forEach(function(d){ords[d.id]=d.data()});pintar()},function(){});
+    });
+  });
+})();

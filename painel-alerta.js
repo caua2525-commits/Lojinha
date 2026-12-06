@@ -696,6 +696,7 @@ window.__fb=window.__fb||(async function(){
       var b=card.querySelector('button[data-id]');if(!b)return;
       var o=ords[b.dataset.id];if(!o)return;
       var rh=card.querySelector('.rh'),m=minutos(o.ret);
+      if(o.num&&rh&&!card.querySelector('.num3')){var nb=document.createElement('span');nb.className='num3';nb.textContent='#'+o.num;nb.style.cssText='background:#10295a;color:#ffd21f;border-radius:99px;padding:2px 12px;font:800 15px ui-monospace,Menlo,monospace;margin-right:8px;white-space:nowrap';rh.insertBefore(nb,rh.firstChild)}
       if(m&&['novo','sep'].indexOf(o.st)>=0&&!card.querySelector('.rcd3')&&rh){
         var el=document.createElement('div');el.className='rcd3';el.dataset.dl=o.t+m*60000;
         el.style.cssText='border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;font-weight:800';atualiza(el);rh.after(el);
@@ -718,4 +719,21 @@ window.__fb=window.__fb||(async function(){
       if(navigator.vibrate)navigator.vibrate([200,100,200]);
     });
   },3000);
+})();
+
+/* Senha dos pedidos: 1, 2, 3... e recomeça do 1 quando a fila esvazia */
+(function(){
+  var ctx=null,trab=false,ATIVOS=['novo','sep','pronto'];
+  function numerar(){
+    if(!ctx||trab||!ctx.auth.currentUser)return;
+    var po=window.__pedidos?window.__pedidos():null;if(!po)return;
+    var ids=Object.keys(po).map(function(k){return {id:k,o:po[k]}});
+    var sem=ids.filter(function(x){return !x.o.num&&ATIVOS.indexOf(x.o.st)>=0}).sort(function(a,b){return a.o.t-b.o.t});
+    if(!sem.length)return;
+    var max=ids.filter(function(x){return x.o.num&&ATIVOS.indexOf(x.o.st)>=0}).reduce(function(m,x){return Math.max(m,x.o.num)},0);
+    trab=true;
+    Promise.all(sem.map(function(x){max++;return ctx.F.updateDoc(ctx.F.doc(ctx.db,'orders',x.id),{num:max})})).catch(function(){}).then(function(){trab=false});
+  }
+  setInterval(numerar,2500);
+  window.__fb.then(function(x){ctx=x});
 })();
