@@ -737,3 +737,107 @@ window.__fb=window.__fb||(async function(){
   setInterval(numerar,2500);
   window.__fb.then(function(x){ctx=x});
 })();
+
+/* Contas do MEI: entradas, saídas, limite anual e relatórios */
+(function(){
+  var nav=document.querySelector('nav'),main=document.querySelector('main');
+  if(!nav||!main||typeof S==='undefined'||typeof tab!=='function')return;
+  var g=function(id){return document.getElementById(id)};
+  var hoje=function(){return new Date().toLocaleDateString('sv-SE')};
+  var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var br=function(d){var a=String(d).split('-');return a[2]+'/'+a[1]+'/'+a[0]};
+  var fm=function(v){return (+v||0).toFixed(2).replace('.',',')};
+  var CATS=['Mercadoria / Estoque','Embalagens','Luz, água e internet','Aluguel','Transporte','Impostos (DAS)','Equipamentos','Outros'];
+  var st=document.createElement('style');
+  st.textContent='#n-contas::before{content:"\\1F4B0"}#v-contas .bar{height:10px;border-radius:99px;background:var(--bg);overflow:hidden;margin:8px 0}#v-contas .bar i{display:block;height:100%;border-radius:99px;background:var(--br);transition:width .6s ease}#v-contas .k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}#v-contas .k div{background:var(--bg);border-radius:14px;padding:10px 8px;text-align:center}#v-contas .k b{display:block;font-size:16px;font-variant-numeric:tabular-nums}#v-contas .k span{font-size:11px;color:var(--mut);font-weight:700}#v-contas .neg{color:var(--wn)}';
+  document.head.appendChild(st);
+  var nb=document.createElement('button');nb.id='n-contas';nb.dataset.a='tab';nb.dataset.v='contas';nb.setAttribute('aria-current','false');nb.textContent='Contas';nav.appendChild(nb);
+  var sec=document.createElement('section');sec.id='v-contas';sec.hidden=true;
+  sec.innerHTML='<div class="card add"><b>Contas do MEI</b><label>Mês<input id="ct-mes" type="month"></label><div id="ct-res"></div></div>'
+  +'<div class="card add" id="ct-lim"></div>'
+  +'<div class="card add"><b>Lembretes do MEI</b><div class="mut" id="ct-das"></div><div class="mut">Declaração anual (DASN-SIMEI): até 31 de maio. Guarde as notas fiscais de compra e venda.</div><div class="two"><button class="sec" type="button" data-ct="das">Gerar o DAS</button><button class="sec" type="button" data-ct="portal">Portal do MEI</button></div></div>'
+  +'<details class="card"><summary><b>Registrar compra ou despesa</b></summary><div class="add" style="margin-top:10px"><div class="two"><input id="ct-v" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off"><input id="ct-d" type="date"></div><label>Categoria<select id="ct-c">'+CATS.map(function(c){return '<option>'+c+'</option>'}).join('')+'</select></label><input id="ct-f" placeholder="Onde comprou ou o que foi (ex.: Atacadão, conta de luz)" autocomplete="off"><label>Forma de pagamento<select id="ct-p"><option value="din">Dinheiro</option><option value="pix">Pix</option><option value="car">Cartão</option></select></label><input id="ct-o" placeholder="Nº da nota ou observação (opcional)" autocomplete="off"><button class="pri" type="button" data-ct="salvar">Salvar despesa</button></div></details>'
+  +'<div class="card"><b>Saídas do mês</b><div id="ct-list"></div></div>'
+  +'<div class="card add"><b>Relatórios</b><button class="sec" type="button" data-ct="csv">Baixar planilha do mês (Excel)</button><button class="sec" type="button" data-ct="rel">Relatório mensal de receitas brutas</button></div>'
+  +'<details class="card"><summary><b>Dados do CNPJ</b></summary><div class="add" style="margin-top:10px"><div class="srch"><input id="ct-cnpj" inputmode="numeric" placeholder="CNPJ (só números)" autocomplete="off"><button class="sec" type="button" data-ct="cnpj">Buscar</button></div><input id="ct-razao" placeholder="Razão social" autocomplete="off"><label>Data de abertura<input id="ct-ab" type="date"></label><div class="mut" id="ct-sit"></div><button class="pri" type="button" data-ct="cfg">Salvar dados</button></div></details>';
+  main.appendChild(sec);
+  var cfg=function(){S.cfg=S.cfg||{};return S.cfg};
+  function mes(){return g('ct-mes').value||hoje().slice(0,7)}
+  function saidas(m){
+    var l=[];
+    (S.desp||[]).forEach(function(x){if((x.d||'').slice(0,7)===m)l.push({id:x.id,d:x.d,desc:x.desc||'',cat:x.cat||'Outros',forma:x.forma||'',v:+x.v||0,man:true,obs:x.obs||''})});
+    (S.buys||[]).forEach(function(b){if((b.d||'').slice(0,7)===m)l.push({id:b.id,d:b.d,desc:'Estoque: '+b.n+' ('+b.q+' un)'+(b.f?' - '+b.f:''),cat:'Mercadoria / Estoque',forma:'',v:rd(b.q*b.c),man:false,obs:''})});
+    return l.sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:0});
+  }
+  function vendas(m){var t=0,n=0,por={};(S.sales||[]).forEach(function(s){if((s.d||'').slice(0,7)===m){t+=s.tot;n++;por[s.pay]=(por[s.pay]||0)+s.tot}});return {t:rd(t),n:n,por:por}}
+  function ano(a){var t=0;(S.sales||[]).forEach(function(s){if((s.d||'').slice(0,4)===a)t+=s.tot});return rd(t)}
+  function limite(a){var ab=cfg().abertura||'';if(ab.slice(0,4)===a){var mm=+ab.slice(5,7);return 6750*(13-mm)}return 81000}
+  function proxDas(){var d=new Date(),a=d.getFullYear(),m=d.getMonth(),alvo=new Date(a,m,20);if(d.getDate()>20)alvo=new Date(a,m+1,20);var dias=Math.ceil((alvo-new Date(a,m,d.getDate()))/864e5);return {dias:dias,txt:alvo.toLocaleDateString('pt-BR')}}
+  function pintar(){
+    var m=mes(),v=vendas(m),sd=saidas(m),ts=rd(sd.reduce(function(s,x){return s+x.v},0)),sobra=rd(v.t-ts),A=m.slice(0,4),fat=ano(A),lim=limite(A),pc=Math.min(100,Math.round(fat/lim*100));
+    g('ct-res').innerHTML='<div class="k"><div><span>Entradas (vendas)</span><b>'+R(v.t)+'</b></div><div><span>Saídas</span><b>'+R(ts)+'</b></div><div><span>Sobra</span><b class="'+(sobra<0?'neg':'')+'">'+R(sobra)+'</b></div></div>'
+      +'<div class="mut" style="margin-top:8px">Vendas por forma: Dinheiro '+R(v.por.din||0)+' | Pix '+R(v.por.pix||0)+' | Cartão '+R(v.por.car||0)+(v.por.fia?' | Fiado '+R(v.por.fia):'')+'</div>'
+      +'<div class="mut">Compras de estoque pelo menu Estoque entram nas saídas sozinhas.</div>';
+    g('ct-lim').innerHTML='<b>Limite do MEI em '+A+'</b><div class="bar"><i style="width:'+pc+'%;background:'+(pc>=100?'var(--wn)':pc>=80?'#e8a100':'var(--br)')+'"></i></div><div class="mut">Faturado no ano: <b>'+R(fat)+'</b> de '+R(lim)+' ('+pc+'%)</div>'
+      +(pc>=100?'<div class="neg" style="font-weight:700">Passou do limite. Fale com seu contador ou com o Sebrae.</div>':pc>=80?'<div style="font-weight:700;color:#a86b00">Atenção: você já usou mais de 80% do limite do ano.</div>':'')
+      +(cfg().abertura&&cfg().abertura.slice(0,4)===A?'<div class="mut">No ano da abertura, o limite é proporcional aos meses de atividade.</div>':'');
+    var pd=proxDas();g('ct-das').innerHTML='<b class="'+(pd.dias<=3?'neg':'')+'">Próximo DAS: '+pd.txt+(pd.dias===0?' (hoje!)':' (faltam '+pd.dias+' dias)')+'</b><br>Em 2026, o DAS do comércio é R$ 82,05. Em 2027 o valor muda com o salário mínimo.';
+    g('ct-list').innerHTML=sd.length?sd.map(function(x){return '<div class="pl"><span>'+br(x.d)+': '+esc(x.desc||x.cat)+'<br><span class="mut">'+esc(x.cat)+(x.obs?' - '+esc(x.obs):'')+(x.man?'':' (automático)')+'</span></span><span style="text-align:right"><b>'+R(x.v)+'</b>'+(x.man?'<br><button class="del" type="button" data-ctdel="'+x.id+'">Excluir</button>':'')+'</span></div>'}).join(''):'<p class="mut">Nenhuma compra ou despesa neste mês.</p>';
+  }
+  function carregaCfg(){var c=cfg();g('ct-cnpj').value=c.cnpj||'';g('ct-razao').value=c.razao||'';g('ct-ab').value=c.abertura||'';g('ct-sit').textContent=c.sit?'Situação cadastral: '+c.sit+(c.cnae?' | Atividade: '+c.cnae:''):''}
+  async function busca(){
+    var n=g('ct-cnpj').value.replace(/\D/g,'');if(n.length!==14){msg('Digite os 14 números do CNPJ.');return}
+    try{
+      var r=await fetch('https://brasilapi.com.br/api/cnpj/v1/'+n);if(!r.ok)throw new Error('x');var d=await r.json(),c=cfg();
+      c.cnpj=n;c.razao=d.razao_social||'';c.abertura=d.data_inicio_atividade||c.abertura||'';c.sit=d.descricao_situacao_cadastral||'';c.cnae=d.cnae_fiscal_descricao||'';
+      save();carregaCfg();pintar();msg('Dados do CNPJ carregados.');
+    }catch(e){msg('Não consegui buscar o CNPJ agora. Preencha à mão.')}
+  }
+  function csv(){
+    var m=mes(),L=[['Data','Tipo','Descrição','Categoria','Forma de pagamento','Valor (R$)']];
+    (S.sales||[]).filter(function(s){return (s.d||'').slice(0,7)===m}).sort(function(a,b){return a.t-b.t}).forEach(function(s){L.push([br(s.d),'Entrada','Venda: '+(s.items||[]).map(function(i){return i.q+'x '+i.n}).join(', '),'Vendas',PL[s.pay]||s.pay,fm(s.tot)])});
+    saidas(m).reverse().forEach(function(x){L.push([br(x.d),'Saída',x.desc,x.cat,PL[x.forma]||x.forma||'',fm(-x.v)])});
+    var v=vendas(m),ts=rd(saidas(m).reduce(function(s,x){return s+x.v},0));
+    L.push(['','','','','','']);L.push(['','Total entradas','','','',fm(v.t)]);L.push(['','Total saídas','','','',fm(-ts)]);L.push(['','Sobra','','','',fm(v.t-ts)]);
+    var txt='\uFEFF'+L.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(';')}).join('\r\n');
+    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download='contas-'+m+'.csv';a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1500);msg('Planilha baixada.');
+  }
+  function relatorio(){
+    var m=mes(),dias={},tot=0;
+    (S.sales||[]).forEach(function(s){if((s.d||'').slice(0,7)===m){dias[s.d]=(dias[s.d]||0)+s.tot;tot+=s.tot}});
+    var c=cfg(),rows=Object.keys(dias).sort().map(function(d){return '<tr><td>'+br(d)+'</td><td style="text-align:right">'+fm(dias[d])+'</td></tr>'}).join('');
+    var w=window.open('','_blank');if(!w){msg('O navegador bloqueou a janela. Permita pop-ups e tente de novo.');return}
+    var mm=m.split('-');
+    w.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório mensal de receitas brutas</title><style>body{font:15px/1.4 Arial,sans-serif;padding:20px;max-width:700px;margin:auto;color:#111}h1{font-size:18px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #999;padding:6px 8px}th{background:#eee;text-align:left}button{padding:10px 18px;font-size:15px}@media print{button{display:none}}</style>'
+      +'<h1>Relatório Mensal das Receitas Brutas</h1><p><b>Empreendedor:</b> '+esc(c.razao||'(preencha a razão social)')+'<br><b>CNPJ:</b> '+esc(c.cnpj||'(preencha o CNPJ)')+'<br><b>Período:</b> '+mm[1]+'/'+mm[0]+'</p>'
+      +'<table><tr><th>Dia</th><th style="text-align:right">Venda de mercadorias (comércio) - R$</th></tr>'+(rows||'<tr><td colspan="2">Sem vendas no mês</td></tr>')+'<tr><th>Total do mês</th><th style="text-align:right">'+fm(tot)+'</th></tr></table>'
+      +'<p>Receita com revenda de mercadorias sem nota fiscal emitida: R$ '+fm(tot)+'<br>Guarde as notas fiscais de compra junto com este relatório.</p><p>Data: ____/____/______ &nbsp; Assinatura: ______________________________</p><button onclick="print()">Imprimir ou salvar em PDF</button>');
+    w.document.close();
+  }
+  sec.addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;
+    if(b.dataset.ctdel){if(confirm('Excluir esta despesa?')){S.desp=(S.desp||[]).filter(function(x){return x.id!==b.dataset.ctdel});save();pintar();msg('Despesa excluída.')}return}
+    var a=b.dataset.ct;
+    if(a==='salvar'){
+      var v=num(g('ct-v').value);if(!(v>0)){msg('Digite o valor da despesa.');return}
+      S.desp=S.desp||[];S.desp.push({id:uid(),d:g('ct-d').value||hoje(),v:rd(v),cat:g('ct-c').value,desc:g('ct-f').value.trim(),forma:g('ct-p').value,obs:g('ct-o').value.trim()});
+      ['ct-v','ct-f','ct-o'].forEach(function(i){g(i).value=''});save();pintar();msg('Despesa salva.');
+    }else if(a==='csv')csv();else if(a==='rel')relatorio();else if(a==='cnpj')busca();
+    else if(a==='cfg'){var c=cfg();c.cnpj=g('ct-cnpj').value.replace(/\D/g,'');c.razao=g('ct-razao').value.trim();c.abertura=g('ct-ab').value;save();pintar();msg('Dados salvos.')}
+    else if(a==='das')window.open('https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/ATSPO/pgmei.app/Identificacao','_blank');
+    else if(a==='portal')window.open('https://www.gov.br/empresas-e-negocios/pt-br/empreendedor','_blank');
+  });
+  g('ct-mes').value=hoje().slice(0,7);g('ct-d').value=hoje();
+  g('ct-mes').addEventListener('change',pintar);
+  var origTab=window.tab;
+  window.tab=function(v){
+    if(v==='contas'){
+      ['vender','estoque','resumo','fiado','ped'].forEach(function(k){var s=g('v-'+k),b=g('n-'+k);if(s)s.hidden=true;if(b)b.setAttribute('aria-current','false')});
+      sec.hidden=false;nb.setAttribute('aria-current','page');
+      var sr=document.querySelector('.srch'),ct=g('cats');if(sr)sr.hidden=true;if(ct)ct.hidden=true;
+      carregaCfg();pintar();scrollTo(0,0);return;
+    }
+    sec.hidden=true;nb.setAttribute('aria-current','false');
+    return origTab.apply(this,arguments);
+  };
+})();
