@@ -756,7 +756,7 @@ window.__fb=window.__fb||(async function(){
   sec.innerHTML='<div class="card add"><b>Contas do MEI</b><label>Mês<input id="ct-mes" type="month"></label><div id="ct-res"></div></div>'
   +'<div class="card add" id="ct-lim"></div>'
   +'<div class="card add"><b>Lembretes do MEI</b><div class="mut" id="ct-das"></div><div class="mut">Declaração anual (DASN-SIMEI): até 31 de maio. Guarde as notas fiscais de compra e venda.</div><div class="two"><button class="sec" type="button" data-ct="das">Gerar o DAS</button><button class="sec" type="button" data-ct="portal">Portal do MEI</button></div></div>'
-  +'<details class="card"><summary><b>Registrar compra ou despesa</b></summary><div class="add" style="margin-top:10px"><div class="two"><input id="ct-v" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off"><input id="ct-d" type="date"></div><label>Categoria<select id="ct-c">'+CATS.map(function(c){return '<option>'+c+'</option>'}).join('')+'</select></label><input id="ct-f" placeholder="Onde comprou ou o que foi (ex.: Atacadão, conta de luz)" autocomplete="off"><label>Forma de pagamento<select id="ct-p"><option value="din">Dinheiro</option><option value="pix">Pix</option><option value="car">Cartão</option></select></label><input id="ct-o" placeholder="Nº da nota ou observação (opcional)" autocomplete="off"><button class="pri" type="button" data-ct="salvar">Salvar despesa</button></div></details>'
+  +'<details class="card"><summary><b>Registrar compra ou despesa</b></summary><div class="add" style="margin-top:10px"><div class="srch"><input id="ct-chave" inputmode="numeric" placeholder="Chave da nota (44 números)" autocomplete="off"><button class="sec" type="button" data-ct="qr">Ler QR Code</button></div><div class="mut" id="ct-nfinfo"></div><div class="two"><input id="ct-v" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off"><input id="ct-d" type="date"></div><label>Categoria<select id="ct-c">'+CATS.map(function(c){return '<option>'+c+'</option>'}).join('')+'</select></label><input id="ct-f" placeholder="Onde comprou ou o que foi (ex.: Atacadão, conta de luz)" autocomplete="off"><label>Forma de pagamento<select id="ct-p"><option value="din">Dinheiro</option><option value="pix">Pix</option><option value="car">Cartão</option></select></label><input id="ct-o" placeholder="Nº da nota ou observação (opcional)" autocomplete="off"><button class="pri" type="button" data-ct="salvar">Salvar despesa</button></div></details>'
   +'<div class="card"><b>Saídas do mês</b><div id="ct-list"></div></div>'
   +'<div class="card add"><b>Relatórios</b><button class="sec" type="button" data-ct="csv">Baixar planilha do mês (Excel)</button><button class="sec" type="button" data-ct="rel">Relatório mensal de receitas brutas</button></div>'
   +'<details class="card"><summary><b>Dados do CNPJ</b></summary><div class="add" style="margin-top:10px"><div class="srch"><input id="ct-cnpj" inputmode="numeric" placeholder="CNPJ (só números)" autocomplete="off"><button class="sec" type="button" data-ct="cnpj">Buscar</button></div><input id="ct-razao" placeholder="Razão social" autocomplete="off"><label>Data de abertura<input id="ct-ab" type="date"></label><div class="mut" id="ct-sit"></div><button class="pri" type="button" data-ct="cfg">Salvar dados</button></div></details>';
@@ -765,7 +765,7 @@ window.__fb=window.__fb||(async function(){
   function mes(){return g('ct-mes').value||hoje().slice(0,7)}
   function saidas(m){
     var l=[];
-    (S.desp||[]).forEach(function(x){if((x.d||'').slice(0,7)===m)l.push({id:x.id,d:x.d,desc:x.desc||'',cat:x.cat||'Outros',forma:x.forma||'',v:+x.v||0,man:true,obs:x.obs||''})});
+    (S.desp||[]).forEach(function(x){if((x.d||'').slice(0,7)===m)l.push({id:x.id,d:x.d,desc:x.desc||'',cat:x.cat||'Outros',forma:x.forma||'',v:+x.v||0,man:true,obs:x.obs||'',chave:x.chave||'',cnpj:x.cnpj||'',nf:x.nf||'',url:x.url||'',emit:x.emit||''})});
     (S.buys||[]).forEach(function(b){if((b.d||'').slice(0,7)===m)l.push({id:b.id,d:b.d,desc:'Estoque: '+b.n+' ('+b.q+' un)'+(b.f?' - '+b.f:''),cat:'Mercadoria / Estoque',forma:'',v:rd(b.q*b.c),man:false,obs:''})});
     return l.sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:0});
   }
@@ -782,7 +782,7 @@ window.__fb=window.__fb||(async function(){
       +(pc>=100?'<div class="neg" style="font-weight:700">Passou do limite. Fale com seu contador ou com o Sebrae.</div>':pc>=80?'<div style="font-weight:700;color:#a86b00">Atenção: você já usou mais de 80% do limite do ano.</div>':'')
       +(cfg().abertura&&cfg().abertura.slice(0,4)===A?'<div class="mut">No ano da abertura, o limite é proporcional aos meses de atividade.</div>':'');
     var pd=proxDas();g('ct-das').innerHTML='<b class="'+(pd.dias<=3?'neg':'')+'">Próximo DAS: '+pd.txt+(pd.dias===0?' (hoje!)':' (faltam '+pd.dias+' dias)')+'</b><br>Em 2026, o DAS do comércio é R$ 82,05. Em 2027 o valor muda com o salário mínimo.';
-    g('ct-list').innerHTML=sd.length?sd.map(function(x){return '<div class="pl"><span>'+br(x.d)+': '+esc(x.desc||x.cat)+'<br><span class="mut">'+esc(x.cat)+(x.obs?' - '+esc(x.obs):'')+(x.man?'':' (automático)')+'</span></span><span style="text-align:right"><b>'+R(x.v)+'</b>'+(x.man?'<br><button class="del" type="button" data-ctdel="'+x.id+'">Excluir</button>':'')+'</span></div>'}).join(''):'<p class="mut">Nenhuma compra ou despesa neste mês.</p>';
+    g('ct-list').innerHTML=sd.length?sd.map(function(x){return '<div class="pl"><span>'+br(x.d)+': '+esc(x.desc||x.cat)+'<br><span class="mut">'+esc(x.cat)+(x.obs?' - '+esc(x.obs):'')+(x.man?'':' (automático)')+'</span>'+(x.chave?'<br><span class="mut">Nota '+x.nf+' | CNPJ '+cnpjFmt(x.cnpj)+'</span>':'')+'</span><span style="text-align:right"><b>'+R(x.v)+'</b>'+(x.url?'<br><button class="del" type="button" data-ctopen="'+x.id+'">Ver nota</button>':'')+(x.man?'<br><button class="del" type="button" data-ctdel="'+x.id+'">Excluir</button>':'')+'</span></div>'}).join(''):'<p class="mut">Nenhuma compra ou despesa neste mês.</p>';
   }
   function carregaCfg(){var c=cfg();g('ct-cnpj').value=c.cnpj||'';g('ct-razao').value=c.razao||'';g('ct-ab').value=c.abertura||'';g('ct-sit').textContent=c.sit?'Situação cadastral: '+c.sit+(c.cnae?' | Atividade: '+c.cnae:''):''}
   async function busca(){
@@ -794,11 +794,12 @@ window.__fb=window.__fb||(async function(){
     }catch(e){msg('Não consegui buscar o CNPJ agora. Preencha à mão.')}
   }
   function csv(){
-    var m=mes(),L=[['Data','Tipo','Descrição','Categoria','Forma de pagamento','Valor (R$)']];
+    var m=mes(),L=[['Data','Tipo','Descrição','Categoria','Forma de pagamento','Valor (R$)','Chave de acesso','CNPJ do emitente']];
     (S.sales||[]).filter(function(s){return (s.d||'').slice(0,7)===m}).sort(function(a,b){return a.t-b.t}).forEach(function(s){L.push([br(s.d),'Entrada','Venda: '+(s.items||[]).map(function(i){return i.q+'x '+i.n}).join(', '),'Vendas',PL[s.pay]||s.pay,fm(s.tot)])});
-    saidas(m).reverse().forEach(function(x){L.push([br(x.d),'Saída',x.desc,x.cat,PL[x.forma]||x.forma||'',fm(-x.v)])});
+    saidas(m).reverse().forEach(function(x){L.push([br(x.d),'Saída',x.desc,x.cat,PL[x.forma]||x.forma||'',fm(-x.v),x.chave?'="'+x.chave+'"':'',x.cnpj?'="'+x.cnpj+'"':''])});
     var v=vendas(m),ts=rd(saidas(m).reduce(function(s,x){return s+x.v},0));
     L.push(['','','','','','']);L.push(['','Total entradas','','','',fm(v.t)]);L.push(['','Total saídas','','','',fm(-ts)]);L.push(['','Sobra','','','',fm(v.t-ts)]);
+    L=L.map(function(r){while(r.length<8)r.push('');return r});
     var txt='\uFEFF'+L.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(';')}).join('\r\n');
     var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download='contas-'+m+'.csv';a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1500);msg('Planilha baixada.');
   }
@@ -814,14 +815,65 @@ window.__fb=window.__fb||(async function(){
       +'<p>Receita com revenda de mercadorias sem nota fiscal emitida: R$ '+fm(tot)+'<br>Guarde as notas fiscais de compra junto com este relatório.</p><p>Data: ____/____/______ &nbsp; Assinatura: ______________________________</p><button onclick="print()">Imprimir ou salvar em PDF</button>');
     w.document.close();
   }
+  
+  var nota=null,scanSt=null,scanT=null;
+  var cnpjFmt=function(c){return String(c||'').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')};
+  function dvOk(k){var s=0,p=2,i;for(i=42;i>=0;i--){s+=(+k[i])*p;p=p===9?2:p+1}var r=s%11,dv=r<2?0:11-r;return dv===+k[43]}
+  function parseNota(txt){
+    var t=String(txt||''),m=t.replace(/\s+/g,'').match(/\d{44}/);
+    if(!m)return null;
+    var k=m[0];
+    if(!dvOk(k))return {erro:'Essa chave parece inválida. Confira os números.'};
+    var r={chave:k,cnpj:k.slice(6,20),serie:+k.slice(22,25),nf:+k.slice(25,34)};
+    var v=/[?&]vNF=([\d.,]+)/i.exec(t);if(v)r.valor=parseFloat(v[1].replace(',','.'));
+    var h=/[?&]dhEmi=([0-9a-f]+)/i.exec(t);
+    if(h){try{var s2='',i;for(i=0;i<h[1].length;i+=2)s2+=String.fromCharCode(parseInt(h[1].substr(i,2),16));if(/^\d{4}-\d{2}-\d{2}/.test(s2))r.data=s2.slice(0,10)}catch(e){}}
+    if(/^https?:/i.test(t.trim()))r.url=t.trim();
+    return r;
+  }
+  async function aplicarNota(txt){
+    var r=parseNota(txt);
+    if(!r){msg('Não achei a chave de 44 números nesse QR Code.');return}
+    if(r.erro){msg(r.erro);return}
+    if((S.desp||[]).some(function(x){return x.chave===r.chave})){msg('Essa nota já foi registrada.');return}
+    nota=r;g('ct-chave').value=r.chave;
+    if(r.valor>0&&!g('ct-v').value)g('ct-v').value=String(r.valor).replace('.',',');
+    if(r.data)g('ct-d').value=r.data;
+    g('ct-nfinfo').textContent='Nota nº '+r.nf+' (série '+r.serie+'), emitente CNPJ '+cnpjFmt(r.cnpj)+' - buscando o nome...';
+    try{
+      var x=await fetch('https://brasilapi.com.br/api/cnpj/v1/'+r.cnpj);
+      if(x.ok){var d=await x.json();r.emitente=d.nome_fantasia||d.razao_social||'';if(r.emitente&&!g('ct-f').value)g('ct-f').value=r.emitente;g('ct-nfinfo').textContent='Nota nº '+r.nf+' (série '+r.serie+'): '+r.emitente+' - CNPJ '+cnpjFmt(r.cnpj)}
+    }catch(e){g('ct-nfinfo').textContent='Nota nº '+r.nf+' (série '+r.serie+'), emitente CNPJ '+cnpjFmt(r.cnpj)}
+    msg('Nota lida. Confira o valor e salve.');
+  }
+  function fechaScan(){clearInterval(scanT);if(scanSt)scanSt.getTracks().forEach(function(t){t.stop()});scanSt=null;var b=g('ct-scan');if(b)b.hidden=true}
+  async function lerQr(){
+    if(!('BarcodeDetector' in window)){msg('Este navegador não lê QR Code pela câmera. Digite ou cole a chave da nota.');return}
+    try{
+      var det=new BarcodeDetector({formats:['qr_code']}),box=g('ct-scan');
+      if(!box){
+        box=document.createElement('div');box.id='ct-scan';
+        box.style.cssText='position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column';
+        box.innerHTML='<video id="ct-vid" playsinline muted style="flex:1;width:100%;min-height:0;object-fit:cover"></video><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;background:var(--card)"><span>Aponte a câmera para o QR Code da nota</span><button class="pri" type="button" id="ct-sx" style="width:auto;margin:0;padding:10px 18px">Fechar</button></div>';
+        document.body.appendChild(box);g('ct-sx').onclick=fechaScan;
+      }
+      box.hidden=false;
+      scanSt=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+      var v=g('ct-vid');v.srcObject=scanSt;await v.play();
+      scanT=setInterval(async function(){try{var r=await det.detect(v);if(!r.length)return;fechaScan();aplicarNota(r[0].rawValue)}catch(e){}},400);
+    }catch(e){msg('Não consegui abrir a câmera. Confira a permissão.');fechaScan()}
+  }
+  g('ct-chave').addEventListener('change',function(){var v=this.value;if(!v.trim())return;if(v.replace(/\D/g,'').length>=44||/https?:/i.test(v))aplicarNota(v);else msg('A chave da nota tem 44 números.')});
   sec.addEventListener('click',function(e){
     var b=e.target.closest('button');if(!b)return;
+    if(b.dataset.ctopen){var it=(S.desp||[]).find(function(x){return x.id===b.dataset.ctopen});if(it&&it.url)window.open(it.url,'_blank');return}
     if(b.dataset.ctdel){if(confirm('Excluir esta despesa?')){S.desp=(S.desp||[]).filter(function(x){return x.id!==b.dataset.ctdel});save();pintar();msg('Despesa excluída.')}return}
     var a=b.dataset.ct;
+    if(a==='qr'){lerQr();return}
     if(a==='salvar'){
       var v=num(g('ct-v').value);if(!(v>0)){msg('Digite o valor da despesa.');return}
-      S.desp=S.desp||[];S.desp.push({id:uid(),d:g('ct-d').value||hoje(),v:rd(v),cat:g('ct-c').value,desc:g('ct-f').value.trim(),forma:g('ct-p').value,obs:g('ct-o').value.trim()});
-      ['ct-v','ct-f','ct-o'].forEach(function(i){g(i).value=''});save();pintar();msg('Despesa salva.');
+      S.desp=S.desp||[];S.desp.push({id:uid(),d:g('ct-d').value||hoje(),v:rd(v),cat:g('ct-c').value,desc:g('ct-f').value.trim(),forma:g('ct-p').value,obs:g('ct-o').value.trim(),chave:nota?nota.chave:'',cnpj:nota?nota.cnpj:'',nf:nota?nota.nf:'',url:nota&&nota.url?nota.url:'',emit:nota&&nota.emitente?nota.emitente:''});
+      ['ct-v','ct-f','ct-o','ct-chave'].forEach(function(i){g(i).value=''});nota=null;g('ct-nfinfo').textContent='';save();pintar();msg('Despesa salva.');
     }else if(a==='csv')csv();else if(a==='rel')relatorio();else if(a==='cnpj')busca();
     else if(a==='cfg'){var c=cfg();c.cnpj=g('ct-cnpj').value.replace(/\D/g,'');c.razao=g('ct-razao').value.trim();c.abertura=g('ct-ab').value;save();pintar();msg('Dados salvos.')}
     else if(a==='das')window.open('https://www8.receita.fazenda.gov.br/SimplesNacional/Aplicacoes/ATSPO/pgmei.app/Identificacao','_blank');
