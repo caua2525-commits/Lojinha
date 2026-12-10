@@ -893,3 +893,61 @@ window.__fb=window.__fb||(async function(){
     return origTab.apply(this,arguments);
   };
 })();
+
+
+/* Pedidos organizados: açaís por copo e compras da loja em lista */
+(function(){
+  var list=document.getElementById('plist');if(!list)return;
+  var st=document.createElement('style');st.textContent=`.ped{margin:8px 0}.ped-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.ped-meta span{border-radius:99px;padding:3px 10px;font-size:12px;font-weight:800;background:var(--bg);color:var(--ink)}.ped-t{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:10px 0 4px}.ped-cup{background:var(--bg);border-radius:12px;padding:10px 12px;margin:6px 0;font-size:14px;line-height:1.5}.ped-cup b{display:block;margin-bottom:2px}.ped-cup span{font-weight:800;color:var(--mut);font-size:12px}.ped-li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px}`;document.head.appendChild(st);
+  var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var hhmm=function(t){return new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+  var nz0=function(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()};
+  function agrupar(items,catOf){
+    var cups=[],loja=[],cur=null;
+    var limpa=function(n){return String(n||'').replace(/^\+\s*/,'').replace(/\s*\(copo\s*\d+\)\s*$/i,'')};
+    (items||[]).forEach(function(i){
+      var n=String(i.n||''),c=nz0(catOf(i));
+      if(/^\+\s/.test(n)){
+        if(cur)(c.indexOf('cobertura')===0?cur.cob:cur.ing).push(limpa(n));
+        else loja.push({q:i.q,n:limpa(n),pr:i.pr});
+      }else if(c==='acai'||/^acai\b/.test(nz0(n))){
+        cur={n:limpa(n),ing:[],cob:[]};cups.push(cur);
+      }else{cur=null;loja.push({q:i.q,n:limpa(n),pr:i.pr})}
+    });
+    return {cups:cups,loja:loja};
+  }
+  function htmlItens(g,esc,R){
+    var h='';
+    if(g.cups.length)h+='<div class="ped-t">Açaís ('+g.cups.length+')</div>'+g.cups.map(function(c,k){
+      return '<div class="ped-cup"><b>'+(g.cups.length>1?'Copo '+(k+1)+': ':'')+esc(c.n)+'</b>'
+        +(c.ing.length?'<div><span>Ingredientes:</span> '+c.ing.map(esc).join(', ')+'</div>':'')
+        +(c.cob.length?'<div><span>Cobertura:</span> '+c.cob.map(esc).join(', ')+'</div>':'')
+        +(!c.ing.length&&!c.cob.length?'<div><span>Sem ingredientes</span></div>':'')+'</div>';
+    }).join('');
+    if(g.loja.length)h+='<div class="ped-t">Compras da loja ('+g.loja.reduce(function(s,x){return s+(+x.q||0)},0)+' '+(g.loja.reduce(function(s,x){return s+(+x.q||0)},0)==1?'item':'itens')+')</div>'+g.loja.map(function(x){return '<div class="ped-li"><span>'+x.q+'x '+esc(x.n)+'</span><b>'+R((+x.pr||0)*(+x.q||0))+'</b></div>'}).join('');
+    return h;
+  }
+
+  var ST={novo:['Novo','#ffe38a','#5a4000'],sep:['Separado','#ffd0bd','#7a2a10'],pronto:['Pronto','#c5ecd3','#0f5a33'],ent:['Entregue','#dfe6f5','#27396b'],canc:['Cancelado','#f6cfcb','#7d1a12']};
+  function pag(o){return o.pay==='pix'?(o.paid?'Pix confirmado':'Pix a confirmar'):o.pay==='din'?'Dinheiro na retirada':o.pay==='car'?'Cartão na retirada':'Fiado'}
+  function catOf(i){var p=null;try{p=P(i.p)}catch(e){}return p?p.cat:''}
+  function organizar(){
+    var po=window.__pedidos?window.__pedidos():{},arr=Object.keys(po).map(function(k){var o=po[k];o.id=k;return o});
+    var ac=arr.filter(function(o){return ['novo','sep','pronto'].indexOf(o.st)>=0}).sort(function(a,b){return a.t-b.t});
+    var ol=arr.filter(function(o){return o.st==='ent'||o.st==='canc'}).sort(function(a,b){return b.t-a.t}).slice(0,8);
+    var ord=ac.concat(ol),rows=list.querySelectorAll(':scope>.row');
+    if(!rows.length||rows.length!==ord.length)return;
+    rows.forEach(function(r,i){
+      if(r.querySelector('.ped'))return;
+      var o=ord[i],nm=r.querySelector('.rh .nmi');
+      if(!nm||nm.textContent.trim()!==String(o.name||'').trim())return;
+      var muts=r.querySelectorAll(':scope>.mut');if(muts.length<2)return;
+      muts.forEach(function(m){m.hidden=true});
+      var s=ST[o.st]||[o.st,'#eee','#333'],d=document.createElement('div');d.className='ped';
+      d.innerHTML='<div class="ped-meta"><span>'+hhmm(o.t)+'</span><span style="background:'+s[1]+';color:'+s[2]+'">'+s[0]+'</span><span>'+pag(o)+'</span></div>'+htmlItens(agrupar(o.items,catOf),esc,R);
+      var b=r.querySelector(':scope>.two');if(b)b.before(d);else r.appendChild(d);
+    });
+  }
+  new MutationObserver(organizar).observe(list,{childList:true});
+  setInterval(organizar,3000);
+})();

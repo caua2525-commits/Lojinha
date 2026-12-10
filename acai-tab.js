@@ -742,7 +742,7 @@ footer.mut{opacity:.55;font-size:11px}
       if(!u)return;
       un.push(x.F.onSnapshot(x.F.collection(x.db,'products'),function(s){
         byId={};s.forEach(function(d){var v=d.data();byId[d.id]={name:String(v.name||'').trim(),price:+v.price||0,qty:+v.qty||0,cat:v.cat||'',img:v.img||''};if(v.img)window.__imgs[byId[d.id].name]=v.img});
-        pintar();if(window.__onImgs)window.__onImgs();
+        window.__prodById=byId;pintar();if(window.__onImgs)window.__onImgs();
       },function(){}));
       un.push(x.F.onSnapshot(x.F.doc(x.db,'config','selos'),function(s){selos=s.data()||{};pintar()},function(){}));
     });
@@ -867,6 +867,68 @@ footer.mut{opacity:.55;font-size:11px}
       if(un){un();un=null}ords={};
       if(!u)return;
       un=x.F.onSnapshot(x.F.query(x.F.collection(x.db,'orders'),x.F.where('uid','==',u.uid)),function(s){ords={};s.forEach(function(d){ords[d.id]=d.data()});pintar()},function(){});
+    });
+  });
+})();
+
+
+/* Pedidos organizados (cliente): açaís por copo e compras da loja em lista */
+(function(){
+  var list=document.getElementById('olist');if(!list)return;
+  var st=document.createElement('style');st.textContent=`.ped{margin:8px 0}.ped-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.ped-meta span{border-radius:99px;padding:3px 10px;font-size:12px;font-weight:800;background:var(--bg);color:var(--ink)}.ped-t{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:10px 0 4px}.ped-cup{background:var(--bg);border-radius:12px;padding:10px 12px;margin:6px 0;font-size:14px;line-height:1.5}.ped-cup b{display:block;margin-bottom:2px}.ped-cup span{font-weight:800;color:var(--mut);font-size:12px}.ped-li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px}`;document.head.appendChild(st);
+  var ords={},un=null;
+  var R=function(v){return (+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
+  var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var nz0=function(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()};
+  function agrupar(items,catOf){
+    var cups=[],loja=[],cur=null;
+    var limpa=function(n){return String(n||'').replace(/^\+\s*/,'').replace(/\s*\(copo\s*\d+\)\s*$/i,'')};
+    (items||[]).forEach(function(i){
+      var n=String(i.n||''),c=nz0(catOf(i));
+      if(/^\+\s/.test(n)){
+        if(cur)(c.indexOf('cobertura')===0?cur.cob:cur.ing).push(limpa(n));
+        else loja.push({q:i.q,n:limpa(n),pr:i.pr});
+      }else if(c==='acai'||/^acai\b/.test(nz0(n))){
+        cur={n:limpa(n),ing:[],cob:[]};cups.push(cur);
+      }else{cur=null;loja.push({q:i.q,n:limpa(n),pr:i.pr})}
+    });
+    return {cups:cups,loja:loja};
+  }
+  function htmlItens(g,esc,R){
+    var h='';
+    if(g.cups.length)h+='<div class="ped-t">Açaís ('+g.cups.length+')</div>'+g.cups.map(function(c,k){
+      return '<div class="ped-cup"><b>'+(g.cups.length>1?'Copo '+(k+1)+': ':'')+esc(c.n)+'</b>'
+        +(c.ing.length?'<div><span>Ingredientes:</span> '+c.ing.map(esc).join(', ')+'</div>':'')
+        +(c.cob.length?'<div><span>Cobertura:</span> '+c.cob.map(esc).join(', ')+'</div>':'')
+        +(!c.ing.length&&!c.cob.length?'<div><span>Sem ingredientes</span></div>':'')+'</div>';
+    }).join('');
+    if(g.loja.length)h+='<div class="ped-t">Compras da loja ('+g.loja.reduce(function(s,x){return s+(+x.q||0)},0)+' '+(g.loja.reduce(function(s,x){return s+(+x.q||0)},0)==1?'item':'itens')+')</div>'+g.loja.map(function(x){return '<div class="ped-li"><span>'+x.q+'x '+esc(x.n)+'</span><b>'+R((+x.pr||0)*(+x.q||0))+'</b></div>'}).join('');
+    return h;
+  }
+
+  function catOf(i){var p=window.__prodById&&window.__prodById[i.p];return p?p.cat:''}
+  function organizar(){
+    var arr=Object.keys(ords).map(function(k){var o=ords[k];o.id=k;return o}).sort(function(a,b){return b.t-a.t});
+    var rows=list.querySelectorAll(':scope>.row');
+    if(!rows.length||rows.length!==arr.length)return;
+    rows.forEach(function(r,i){
+      if(r.querySelector('.ped'))return;
+      var o=arr[i],t=r.querySelector('.rh b');if(!t||t.textContent!==R(o.total))return;
+      var m=r.querySelector(':scope>.mut');if(!m)return;
+      m.hidden=true;
+      var d=document.createElement('div');d.className='ped';
+      d.innerHTML='<div class="ped-meta"><span>'+new Date(o.t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</span></div>'+htmlItens(agrupar(o.items,catOf),esc,R);
+      m.after(d);
+    });
+  }
+  new MutationObserver(organizar).observe(list,{childList:true});
+  setInterval(organizar,3000);
+  window.__fb.then(function(x){
+    if(!x)return;
+    x.Au.onAuthStateChanged(x.auth,function(u){
+      if(un){un();un=null}ords={};
+      if(!u)return;
+      un=x.F.onSnapshot(x.F.query(x.F.collection(x.db,'orders'),x.F.where('uid','==',u.uid)),function(s){ords={};s.forEach(function(d){ords[d.id]=d.data()});organizar()},function(){});
     });
   });
 })();

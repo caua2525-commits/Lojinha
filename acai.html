@@ -55,6 +55,7 @@ main{padding-bottom:110px}
 .chip.hasimg{display:grid;grid-template-columns:42px 1fr;column-gap:10px;row-gap:0;align-items:center}
 .chip .ci{grid-row:1/3;width:42px;height:42px;border-radius:10px;object-fit:cover;background:rgba(0,0,0,.06)}
 html,body{overscroll-behavior-y:contain}
+.ped{margin:8px 0}.ped-meta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.ped-meta span{border-radius:99px;padding:3px 10px;font-size:12px;font-weight:800;background:var(--bg);color:var(--ink)}.ped-t{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:10px 0 4px}.ped-cup{background:var(--bg);border-radius:12px;padding:10px 12px;margin:6px 0;font-size:14px;line-height:1.5}.ped-cup b{display:block;margin-bottom:2px}.ped-cup span{font-weight:800;color:var(--mut);font-size:12px}.ped-li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px}
 #scrim{position:fixed;inset:0;background:rgba(10,20,45,.55);z-index:18}
 #ingw,#cartw{position:fixed;left:0;right:0;bottom:0;z-index:19;max-width:560px;margin:0 auto;border-radius:22px 22px 0 0;border-bottom:0;max-height:88vh;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));animation:sheetUp .28s ease both}
 #ingw{overflow:hidden}#ingw:not([hidden]){display:flex;flex-direction:column}
@@ -293,6 +294,34 @@ function restoreState(){
   }catch(e){}
 }
 const semEstoque=c=>{const u={};[...cups,c].forEach(x=>[x.b,...x.i].forEach(id=>u[id]=(u[id]||0)+1));storeItems().forEach(i=>u[i.p]=(u[i.p]||0)+i.q);return Object.keys(u).find(id=>!P(id)||u[id]>P(id).qty)};
+  var nz0=function(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()};
+  function agrupar(items,catOf){
+    var cups=[],loja=[],cur=null;
+    var limpa=function(n){return String(n||'').replace(/^\+\s*/,'').replace(/\s*\(copo\s*\d+\)\s*$/i,'')};
+    (items||[]).forEach(function(i){
+      var n=String(i.n||''),c=nz0(catOf(i));
+      if(/^\+\s/.test(n)){
+        if(cur)(c.indexOf('cobertura')===0?cur.cob:cur.ing).push(limpa(n));
+        else loja.push({q:i.q,n:limpa(n),pr:i.pr});
+      }else if(c==='acai'||/^acai\b/.test(nz0(n))){
+        cur={n:limpa(n),ing:[],cob:[]};cups.push(cur);
+      }else{cur=null;loja.push({q:i.q,n:limpa(n),pr:i.pr})}
+    });
+    return {cups:cups,loja:loja};
+  }
+  function htmlItens(g,esc,R){
+    var h='';
+    if(g.cups.length)h+='<div class="ped-t">Açaís ('+g.cups.length+')</div>'+g.cups.map(function(c,k){
+      return '<div class="ped-cup"><b>'+(g.cups.length>1?'Copo '+(k+1)+': ':'')+esc(c.n)+'</b>'
+        +(c.ing.length?'<div><span>Ingredientes:</span> '+c.ing.map(esc).join(', ')+'</div>':'')
+        +(c.cob.length?'<div><span>Cobertura:</span> '+c.cob.map(esc).join(', ')+'</div>':'')
+        +(!c.ing.length&&!c.cob.length?'<div><span>Sem ingredientes</span></div>':'')+'</div>';
+    }).join('');
+    if(g.loja.length)h+='<div class="ped-t">Compras da loja ('+g.loja.reduce(function(s,x){return s+(+x.q||0)},0)+' '+(g.loja.reduce(function(s,x){return s+(+x.q||0)},0)==1?'item':'itens')+')</div>'+g.loja.map(function(x){return '<div class="ped-li"><span>'+x.q+'x '+esc(x.n)+'</span><b>'+R((+x.pr||0)*(+x.q||0))+'</b></div>'}).join('');
+    return h;
+  }
+
+const itensHtml=o=>htmlItens(agrupar(o.items,i=>P(i.p)?P(i.p).cat:''),esc,R);
 const FK=()=>'fav_'+(me?me.uid:'x');
 const getFav=()=>{try{return JSON.parse(localStorage.getItem(FK())||'null')}catch(e){return null}};
 const setFav=f=>{try{f?localStorage.setItem(FK(),JSON.stringify(f)):localStorage.removeItem(FK())}catch(e){}};
@@ -344,7 +373,7 @@ function render(){
   const dsc0=cups.length?cupDesc(tot):0;$('#go').textContent='Fazer pedido: '+R(tot-dsc0)+(dsc0>0?' (cupom aplicado)':'');$('#b2t').textContent=R(tot-dsc0);
   const isA=i=>{const p=P(i.p),c=p?nz(p.cat):'';return c==='acai'||c.indexOf('ingrediente')===0||c.indexOf('cobertura')===0};
   const ac=orders.filter(o=>ST[o.st]&&(o.items||[]).some(isA)).sort((a,b)=>b.t-a.t);
-  $('#orders').innerHTML=ac.map(o=>`<div class="card"><div class="rh"><span class="pill ${o.st}">${ST[o.st]}</span><b>${R(o.total)}</b></div>${o.code&&['novo','sep','pronto'].includes(o.st)?`<div class="cod">Código de retirada <b>${o.code}</b></div>`:''}<div class="mut">${(o.items||[]).map(i=>`${i.q}x ${esc(i.n)}`).join(', ')}</div>`
+  $('#orders').innerHTML=ac.map(o=>`<div class="card"><div class="rh"><span class="pill ${o.st}">${ST[o.st]}</span><b>${R(o.total)}</b></div>${o.code&&['novo','sep','pronto'].includes(o.st)?`<div class="cod">Código de retirada <b>${o.code}</b></div>`:''}${itensHtml(o)}`
     +(o.pay==='pix'&&!o.paid?(cfg.pix?`<div class="mut" style="margin-top:8px">Pague ${R(o.total)} por Pix: copie o código e cole no app do banco, em Pix Copia e Cola.</div><textarea readonly rows="4" onfocus="this.select()">${pixCode(o)}</textarea><button class="sec" data-c="${o.id}">Copiar código Pix</button><button class="pri" data-p="${o.id}"${told[o.id]?' disabled':''}>${told[o.id]?'Aviso enviado. Aguarde a confirmação':'Já paguei'}</button>`:'<div class="mut">A loja ainda não cadastrou a chave Pix. Fale com a loja.</div>'):'<div class="mut">Pagamento confirmado pela loja.</div>')+'</div>').join('')||'<p class="mut">Nenhum pedido em andamento.</p>';
   $('#nt').hidden=!(window.Notification&&Notification.permission==='default');
 }
