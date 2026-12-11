@@ -932,3 +932,66 @@ footer.mut{opacity:.55;font-size:11px}
     });
   });
 })();
+
+/* Tela de entrada: primeiro só o login; "Criar cadastro" abre a outra tela */
+(function(){
+  var g=function(id){return document.getElementById(id)};
+  var au=g('auth');if(!au)return;
+  var h=au.querySelector('h2'),dica=au.querySelector('p.mut'),nm=g('nm'),em=g('em'),pw=g('pw'),dois=au.querySelector('.two');
+  if(!h||!nm||!em||!pw||!dois)return;
+  var st=document.createElement('style');
+  st.textContent='#auth{max-width:420px;margin:18px auto;padding:22px 18px}#auth h2{font-size:26px;margin:0}#auth .sub2{margin:0 0 4px;font-size:14px}#auth input{padding:13px 16px;font-size:16px}#auth .two button{padding:13px}#auth .esq{background:none;border:0;color:var(--ink);font-weight:800;text-decoration:underline;padding:8px 0;align-self:center}';
+  document.head.appendChild(st);
+  au.insertBefore(em,nm);
+  if(dica)dica.hidden=true;dois.hidden=true;
+  nm.placeholder='Nome';em.placeholder='E-mail';pw.placeholder='Senha (6 ou mais caracteres)';
+  var sub=document.createElement('p');sub.className='mut sub2';h.after(sub);
+  var ver=document.createElement('label');ver.style.cssText='flex-direction:row;align-items:center;gap:8px';
+  ver.innerHTML='<input type="checkbox" id="cad-ver" style="width:18px;height:18px;padding:0"> Mostrar senha';pw.after(ver);
+  var r1=document.createElement('div');r1.className='two';
+  r1.innerHTML='<button class="pri" type="button" data-a="login">Entrar</button><button class="sec" type="button" id="cad-abrir">Criar cadastro</button>';
+  var r2=document.createElement('div');r2.className='two';
+  r2.innerHTML='<button class="pri" type="button" id="cad-ok">Criar</button><button class="sec" type="button" id="cad-x">Cancelar</button>';
+  var esq=document.createElement('button');esq.type='button';esq.className='esq';esq.id='cad-esq';esq.textContent='Esqueci minha senha';
+  dois.after(r1);r1.after(r2);r2.after(esq);
+  var cad=false;
+  function say(t){var m=g('msg');if(!m)return;m.textContent=t;clearTimeout(say.t);say.t=setTimeout(function(){m.textContent=''},6000)}
+  var ERR={'auth/email-already-in-use':'Esse e-mail já tem cadastro. Toque em Cancelar e depois em Entrar.','auth/weak-password':'A senha precisa ter 6 ou mais caracteres.','auth/invalid-email':'E-mail inválido.','auth/network-request-failed':'Sem conexão com a internet.','auth/too-many-requests':'Muitas tentativas. Espere um pouco e tente de novo.','auth/operation-not-allowed':'O login por e-mail e senha não está ativado no Firebase.'};
+  function modo(c){
+    cad=c;
+    h.textContent=c?'Criar cadastro':'Entrar';
+    sub.textContent=c?'Preencha os dados para criar o seu cadastro.':'Entre para fazer o seu pedido.';
+    nm.hidden=!c;r1.hidden=c;r2.hidden=!c;esq.hidden=c;
+    pw.setAttribute('autocomplete',c?'new-password':'current-password');
+  }
+  modo(false);
+  g('cad-abrir').addEventListener('click',function(){modo(true);em.focus()});
+  g('cad-x').addEventListener('click',function(){modo(false)});
+  g('cad-ver').addEventListener('change',function(){pw.type=this.checked?'text':'password'});
+  async function criar(){
+    var e=em.value.trim(),n=nm.value.trim(),p=pw.value;
+    if(!e||!n||!p){say('Preencha e-mail, nome e senha.');return}
+    var ok=g('cad-ok');ok.disabled=true;
+    try{
+      var x=await window.__fb;if(!x)throw {code:'auth/network-request-failed'};
+      var cr=await x.Au.createUserWithEmailAndPassword(x.auth,e,p);
+      await x.Au.updateProfile(cr.user,{displayName:n});
+      await x.F.setDoc(x.F.doc(x.db,'customers',cr.user.uid),{name:n,email:e,fiadoOk:false,limit:0,balance:0});
+      await x.Au.signOut(x.auth);
+      nm.value='';modo(false);
+      say('Cadastro criado! Agora toque em Entrar.');
+    }catch(er){say(ERR[er&&er.code]||'Não consegui criar o cadastro. Confira os dados e tente de novo.')}
+    ok.disabled=false;
+  }
+  g('cad-ok').addEventListener('click',criar);
+  esq.addEventListener('click',async function(){
+    var e=em.value.trim();if(!e){say('Digite seu e-mail e toque de novo em Esqueci minha senha.');return}
+    try{var x=await window.__fb;await x.Au.sendPasswordResetEmail(x.auth,e);say('Enviamos um e-mail para você criar uma nova senha.')}
+    catch(er){say(ERR[er&&er.code]||'Não consegui enviar o e-mail. Confira o endereço.')}
+  });
+  au.addEventListener('keydown',function(e){
+    if(e.key!=='Enter'||e.target.tagName!=='INPUT'||e.target.type==='checkbox')return;
+    e.preventDefault();
+    if(cad)criar();else{var b=au.querySelector('[data-a="login"]');if(b)b.click()}
+  });
+})();
