@@ -951,3 +951,80 @@ window.__fb=window.__fb||(async function(){
   new MutationObserver(organizar).observe(list,{childList:true});
   setInterval(organizar,3000);
 })();
+
+/* Sincronia entre os celulares dos donos: abre já com os dados e acompanha o outro celular */
+(function(){
+  if(typeof S==='undefined')return;
+  var ctx=null,tocou=0,rm=null,rdia=null,restaurando=false,avisou=false,un=[],diaOuvido='';
+  var hojeStr=function(){return new Date().toLocaleDateString('sv-SE')};
+  var sv=window.save;window.save=function(){tocou=Date.now();return sv.apply(this,arguments)};
+  var vazio=function(){return !S.products.length&&!S.sales.length&&!S.led.length};
+  var foco=function(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))};
+  var conflito=function(){var b=document.getElementById('bkst');return !!(b&&/Atenção/.test(b.textContent))};
+  var limpo=function(){return Date.now()-tocou>12000&&!conflito()};
+  function grava(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  async function restaurarTudo(){
+    var x=ctx,ds=await x.F.getDocs(x.F.collection(x.db,'backup')),main=null,t=0,sales=[];
+    ds.forEach(function(d){
+      if(d.id==='main'){main=JSON.parse(d.data().json);t=d.data().t||0}
+      else if(d.id.indexOf('s-')===0){sales=sales.concat(JSON.parse(d.data().json))}
+    });
+    if(!main)return false;
+    var ps=await x.F.getDocs(x.F.collection(x.db,'products')),im={};
+    ps.forEach(function(d){if(d.data().img)im[d.id]=d.data().img});
+    (main.products||[]).forEach(function(p){if(im[p.id])p.img=im[p.id]});
+    S=Object.assign(DEF(),main,{sales:sales,bkT:t});cart={};grava();render();
+    return true;
+  }
+  function aplicarMain(d){
+    var m=JSON.parse(d.json),img={};
+    S.products.forEach(function(p){if(p.img)img[p.id]=p.img});
+    (m.products||[]).forEach(function(p){if(img[p.id])p.img=img[p.id]});
+    var sales=S.sales;S=Object.assign(DEF(),m,{sales:sales,bkT:d.t});
+  }
+  function ouvir(){
+    un.forEach(function(f){f()});un=[];
+    if(!ctx||!ctx.auth.currentUser)return;
+    var x=ctx,dia=hojeStr();diaOuvido=dia;
+    un.push(x.F.onSnapshot(x.F.doc(x.db,'backup','main'),function(s){rm=s.exists()?{t:s.data().t||0,json:s.data().json}:null},function(){}));
+    un.push(x.F.onSnapshot(x.F.doc(x.db,'backup','s-'+dia),function(s){rdia=s.exists()?{dia:dia,json:s.data().json}:null},function(){}));
+  }
+  async function tentar(){
+    var x=ctx;if(!x||!x.auth.currentUser||restaurando)return;
+    if(diaOuvido!==hojeStr()){ouvir();return}
+    if(vazio()||!S.bkT){
+      if(rm&&(vazio()||limpo())){restaurando=true;try{if(await restaurarTudo())msg('Dados carregados da nuvem.')}catch(e){}restaurando=false}
+      return;
+    }
+    if(foco())return;
+    if(!limpo()){
+      if(conflito()&&!avisou){avisou=true;msg('O outro celular alterou os dados. Em Pedidos, toque em Restaurar da nuvem para atualizar.')}
+      return;
+    }
+    avisou=false;
+    var mudou=false;
+    if(rm&&rm.t>(S.bkT||0)){aplicarMain(rm);mudou=true}
+    if(rdia){
+      var loc=JSON.stringify(S.sales.filter(function(s){return s.d===rdia.dia}));
+      if(loc!==rdia.json){S.sales=S.sales.filter(function(s){return s.d!==rdia.dia}).concat(JSON.parse(rdia.json));mudou=true}
+    }
+    if(mudou){grava();try{render()}catch(e){}}
+  }
+  setInterval(tentar,3000);
+  window.__fb.then(function(x){
+    if(!x)return;ctx=x;
+    x.Au.onAuthStateChanged(x.auth,function(u){rm=null;rdia=null;ouvir()});
+  });
+})();
+
+/* Esqueci a senha na tela de entrada do painel */
+(function(){
+  var o=document.getElementById('oauth');if(!o)return;
+  var b=document.createElement('button');b.type='button';b.className='sec';b.textContent='Esqueci a senha';o.appendChild(b);
+  b.addEventListener('click',async function(){
+    var e=document.getElementById('oe').value.trim();
+    if(!e){msg('Digite seu e-mail no campo acima e toque de novo.');return}
+    try{var x=await window.__fb;await x.Au.sendPasswordResetEmail(x.auth,e);msg('Enviamos um e-mail para criar uma nova senha. Olhe também a caixa de spam.')}
+    catch(er){msg('Não consegui enviar. Confira o e-mail.')}
+  });
+})();
