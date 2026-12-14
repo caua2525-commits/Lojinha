@@ -1024,7 +1024,7 @@ window.__fb=window.__fb||(async function(){
   b.addEventListener('click',async function(){
     var e=document.getElementById('oe').value.trim();
     if(!e){msg('Digite seu e-mail no campo acima e toque de novo.');return}
-    try{var x=await window.__fb;await x.Au.sendPasswordResetEmail(x.auth,e);msg('Enviamos um e-mail para criar uma nova senha. Olhe também a caixa de spam.')}
+    try{var x=await window.__fb;await x.Au.sendPasswordResetEmail(x.auth,e);msg('Se esse e-mail tiver cadastro, enviamos um LINK para criar a nova senha. Olhe a caixa de entrada, o spam e as promoções. Pode levar alguns minutos.')}
     catch(er){msg('Não consegui enviar. Confira o e-mail.')}
   });
 })();

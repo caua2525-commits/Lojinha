@@ -986,7 +986,7 @@ footer.mut{opacity:.55;font-size:11px}
   g('cad-ok').addEventListener('click',criar);
   esq.addEventListener('click',async function(){
     var e=em.value.trim();if(!e){say('Digite seu e-mail e toque de novo em Esqueci minha senha.');return}
-    try{var x=await window.__fb;await x.Au.sendPasswordResetEmail(x.auth,e);say('Enviamos um e-mail para você criar uma nova senha.')}
+    try{var x=await window.__fb;await x.Au.sendPasswordResetEmail(x.auth,e);say('Se esse e-mail tiver cadastro, enviamos um LINK para criar a nova senha. Olhe a caixa de entrada, o spam e as promoções. Pode levar alguns minutos.')}
     catch(er){say(ERR[er&&er.code]||'Não consegui enviar o e-mail. Confira o endereço.')}
   });
   au.addEventListener('keydown',function(e){
