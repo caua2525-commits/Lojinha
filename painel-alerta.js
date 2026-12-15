@@ -1028,3 +1028,52 @@ window.__fb=window.__fb||(async function(){
     catch(er){msg('Não consegui enviar. Confira o e-mail.')}
   });
 })();
+
+/* Administradores: mostra quem está conectado, confere a permissão de dono e deixa o dono principal adicionar outros */
+(function(){
+  var ol=document.getElementById('ologged');if(!ol)return;
+  var MAIN='jcaua175@gmail.com',FIXOS=['jcaua175@gmail.com','lerianporto34@gmail.com'];
+  var g=function(id){return document.getElementById(id)};
+  var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  var c=document.createElement('div');c.className='card';
+  c.innerHTML='<details class="acc" open><summary>Administradores</summary><div class="accb"><div class="mut" id="ad-st"></div><div id="ad-btns" style="display:grid;grid-template-columns:1fr 1fr;gap:8px" hidden><button class="sec" type="button" data-ad="copiar">Copiar meu e-mail</button><button class="sec" type="button" data-ad="zap">Pedir acesso pelo WhatsApp</button></div><div id="ad-list"></div><div id="ad-add" class="add" hidden><input id="ad-em" type="email" placeholder="E-mail do novo administrador" autocomplete="off"><button class="pri" type="button" data-ad="add">Adicionar administrador</button></div></div></details>';
+  ol.appendChild(c);
+  var ctx=null,un=null,eu='',dono=false,lista={};
+  function say(m){var e=g('msg');if(!e)return;e.textContent=m;clearTimeout(say.t);say.t=setTimeout(function(){e.textContent=''},5000)}
+  function pintar(){
+    var st=g('ad-st'),btns=g('ad-btns'),add=g('ad-add'),ls=g('ad-list');
+    if(!eu){st.textContent='Entre na conta da loja online (no topo desta tela) para conferir o seu acesso de dono.';btns.hidden=true;add.hidden=true;ls.innerHTML='';return}
+    st.innerHTML='Conectado como <b>'+esc(eu)+'</b>.<br>'+(dono?'Permissão de dono: <b>ativa</b>.':'<b style="color:var(--wn)">SEM permissão de dono.</b> O painel não consegue ler nem salvar os dados da loja. Peça ao administrador principal para adicionar este e-mail aqui.');
+    btns.hidden=dono;add.hidden=!(dono&&eu===MAIN);
+    var todos={};FIXOS.forEach(function(e){todos[e]='fixo'});Object.keys(lista).forEach(function(e){todos[e]=todos[e]||'app'});
+    ls.innerHTML=dono?Object.keys(todos).sort().map(function(e){return '<div class="pl"><span>'+esc(e)+(e===MAIN?' (principal)':'')+'</span>'+(todos[e]==='app'&&eu===MAIN?'<button class="del" type="button" data-ad="rem" data-em="'+esc(e)+'">Remover</button>':'')+'</div>'}).join(''):'';
+  }
+  async function checar(){
+    if(!ctx||!ctx.auth.currentUser){eu='';dono=false;pintar();return}
+    eu=String(ctx.auth.currentUser.email||'').toLowerCase();
+    try{await ctx.F.getDoc(ctx.F.doc(ctx.db,'backup','main'));dono=true}catch(e){dono=false}
+    pintar();
+    if(dono&&!un){un=ctx.F.onSnapshot(ctx.F.collection(ctx.db,'owners'),function(s){lista={};s.forEach(function(d){lista[d.id]=1});pintar()},function(){})}
+  }
+  c.addEventListener('click',async function(e){
+    var b=e.target.closest('button');if(!b||!b.dataset.ad)return;
+    var a=b.dataset.ad;
+    if(a==='copiar'){try{await navigator.clipboard.writeText(eu);say('E-mail copiado.')}catch(x){say('Seu e-mail: '+eu)}}
+    else if(a==='zap')window.open('https://wa.me/?text='+encodeURIComponent('Oi! Meu e-mail no painel da loja é '+eu+'. Me adicione como administradora, por favor.'),'_blank');
+    else if(a==='add'){
+      var em=(g('ad-em').value||'').trim().toLowerCase();
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){say('Digite um e-mail válido.');return}
+      try{await ctx.F.setDoc(ctx.F.doc(ctx.db,'owners',em),{t:Date.now(),por:eu});g('ad-em').value='';say('Administrador adicionado. Ele já pode entrar com esse e-mail.')}
+      catch(er){say('Não consegui adicionar. Confira se as regras novas do Firebase foram publicadas.')}
+    }else if(a==='rem'){
+      if(!confirm('Remover o acesso de '+b.dataset.em+'?'))return;
+      try{await ctx.F.deleteDoc(ctx.F.doc(ctx.db,'owners',b.dataset.em));say('Acesso removido.')}catch(er){say('Não consegui remover.')}
+    }
+  });
+  setInterval(function(){if(ctx&&!dono)checar()},10000);
+  window.__fb.then(function(x){
+    if(!x)return;ctx=x;
+    x.Au.onAuthStateChanged(x.auth,function(u){if(un){un();un=null}lista={};dono=false;checar()});
+  });
+  pintar();
+})();
