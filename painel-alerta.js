@@ -614,8 +614,9 @@ window.__fb=window.__fb||(async function(){
 (function(){
   var tot=document.getElementById('tot');if(!tot)return;
   var card=document.createElement('div');card.className='card';card.id='rapida';
-  card.innerHTML='<b>Venda rápida</b><div id="rtop"></div><div class="mut" style="margin-top:12px">Venda por valor (sem escolher produtos)</div><input id="vrv" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off" style="margin-top:6px"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px"><button class="pri" type="button" data-vv="din">Dinheiro</button><button class="pri" type="button" data-vv="pix">Pix</button><button class="pri" type="button" data-vv="car">Cartão</button></div>';
+  card.innerHTML='<b>Venda rápida</b><div id="rtop"></div><div class="mut" style="margin-top:12px">Venda por valor (sem escolher produtos)</div><input id="vrv" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off" style="margin-top:6px"><label style="margin-top:6px">Data da venda<input id="vrd" type="date"></label><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px"><button class="pri" type="button" data-vv="din">Dinheiro</button><button class="pri" type="button" data-vv="pix">Pix</button><button class="pri" type="button" data-vv="car">Cartão</button></div>';
   tot.after(card);
+  document.getElementById('vrd').value=today();
   var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
   function topVendidos(){
     var lim=Date.now()-30*864e5,m={};
@@ -640,8 +641,9 @@ window.__fb=window.__fb||(async function(){
       var inp=document.getElementById('vrv'),v=num(inp.value);
       if(!(v>0)){msg('Digite o valor da venda.');return}
       var t=rd(v);
-      S.sales.push({id:uid(),t:Date.now(),d:today(),pay:b.dataset.vv,tot:t,rec:t,cid:undefined,items:[{p:'avulso',n:'Venda avulsa',q:1,pr:t,c:0}]});
-      inp.value='';save();render();msg('Venda de '+R(t)+' registrada ('+PL[b.dataset.vv]+').');
+      var dd=document.getElementById('vrd').value||today(),tt=dd===today()?Date.now():new Date(dd+'T12:00:00').getTime();
+      S.sales.push({id:uid(),t:tt,d:dd,pay:b.dataset.vv,tot:t,rec:t,cid:undefined,items:[{p:'avulso',n:'Venda avulsa',q:1,pr:t,c:0}]});
+      inp.value='';document.getElementById('vrd').value=today();save();render();msg('Venda de '+R(t)+' registrada em '+dd.split('-').reverse().join('/')+' ('+PL[b.dataset.vv]+').');
     }
   });
   new MutationObserver(pintar).observe(tot,{childList:true});
@@ -952,17 +954,31 @@ window.__fb=window.__fb||(async function(){
   setInterval(organizar,3000);
 })();
 
-/* Sincronia entre os celulares dos donos: abre já com os dados e acompanha o outro celular */
+/* Sincronia entre os celulares dos donos (versão segura: nunca apaga o que ainda não foi enviado) */
 (function(){
   if(typeof S==='undefined')return;
-  var ctx=null,tocou=0,rm=null,rdia=null,restaurando=false,avisou=false,un=[],diaOuvido='';
+  var ctx=null,tocou=0,rm=null,rdia=null,restaurando=false,avisou=false,un=[],diaOuvido='',ultSync=0;
+  var BK='pe_base',base={main:null,dia:{}};
+  try{var b0=JSON.parse(localStorage.getItem(BK)||'null');if(b0&&b0.dia)base=b0}catch(e){}
+  var gravaBase=function(){try{localStorage.setItem(BK,JSON.stringify(base))}catch(e){}};
   var hojeStr=function(){return new Date().toLocaleDateString('sv-SE')};
   var sv=window.save;window.save=function(){tocou=Date.now();return sv.apply(this,arguments)};
   var vazio=function(){return !S.products.length&&!S.sales.length&&!S.led.length};
   var foco=function(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))};
-  var conflito=function(){var b=document.getElementById('bkst');return !!(b&&/Atenção/.test(b.textContent))};
-  var limpo=function(){return Date.now()-tocou>12000&&!conflito()};
   function grava(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  function stable(o){
+    if(o===null||typeof o!=='object')return JSON.stringify(o);
+    if(Array.isArray(o))return '['+o.map(stable).join(',')+']';
+    return '{'+Object.keys(o).filter(function(k){return o[k]!==undefined}).sort().map(function(k){return JSON.stringify(k)+':'+stable(o[k])}).join(',')+'}';
+  }
+  function mainSig(){
+    var m={};Object.keys(S).forEach(function(k){if(k!=='sales'&&k!=='bkT')m[k]=S[k]});
+    m.products=(S.products||[]).map(function(p){var q={};Object.keys(p).forEach(function(k){if(k!=='img')q[k]=p[k]});return q});
+    return stable(m);
+  }
+  function remSig(json){try{return stable(JSON.parse(json))}catch(e){return ''}}
+  function ids(a){return a.map(function(s){return s.id}).sort().join('|')}
+  function pedeSync(){if(Date.now()-ultSync>20000){ultSync=Date.now();if(window.cloudSync)window.cloudSync()}}
   async function restaurarTudo(){
     var x=ctx,ds=await x.F.getDocs(x.F.collection(x.db,'backup')),main=null,t=0,sales=[];
     ds.forEach(function(d){
@@ -973,7 +989,11 @@ window.__fb=window.__fb||(async function(){
     var ps=await x.F.getDocs(x.F.collection(x.db,'products')),im={};
     ps.forEach(function(d){if(d.data().img)im[d.id]=d.data().img});
     (main.products||[]).forEach(function(p){if(im[p.id])p.img=im[p.id]});
-    S=Object.assign(DEF(),main,{sales:sales,bkT:t});cart={};grava();render();
+    S=Object.assign(DEF(),main,{sales:sales,bkT:t});cart={};grava();
+    base={main:mainSig(),dia:{}};
+    var porDia={};sales.forEach(function(s){(porDia[s.d]=porDia[s.d]||[]).push(s)});
+    Object.keys(porDia).forEach(function(d){base.dia[d]=ids(porDia[d])});
+    gravaBase();render();
     return true;
   }
   function aplicarMain(d){
@@ -990,23 +1010,36 @@ window.__fb=window.__fb||(async function(){
     un.push(x.F.onSnapshot(x.F.doc(x.db,'backup','s-'+dia),function(s){rdia=s.exists()?{dia:dia,json:s.data().json}:null},function(){}));
   }
   async function tentar(){
-    var x=ctx;if(!x||!x.auth.currentUser||restaurando)return;
+    var x=ctx;if(!x||!x.auth.currentUser||restaurando||document.hidden)return;
     if(diaOuvido!==hojeStr()){ouvir();return}
-    if(vazio()||!S.bkT){
-      if(rm&&(vazio()||limpo())){restaurando=true;try{if(await restaurarTudo())msg('Dados carregados da nuvem.')}catch(e){}restaurando=false}
+    if(vazio()){
+      if(rm){restaurando=true;try{if(await restaurarTudo())msg('Dados carregados da nuvem.')}catch(e){}restaurando=false}
       return;
     }
-    if(foco())return;
-    if(!limpo()){
-      if(conflito()&&!avisou){avisou=true;msg('O outro celular alterou os dados. Em Pedidos, toque em Restaurar da nuvem para atualizar.')}
-      return;
+    if(foco()||Date.now()-tocou<5000)return;
+    var mudou=false,i;
+    if(rm){
+      var ms=mainSig(),rs=remSig(rm.json);
+      if(rs&&ms===rs){if(base.main!==ms){base.main=ms;gravaBase()}}
+      else if(rs&&base.main===ms){aplicarMain(rm);base.main=mainSig();gravaBase();mudou=true}
+      else if(rs&&base.main!==rs){
+        if(rm.t>(S.bkT||0)&&!avisou){avisou=true;msg('O outro celular alterou os dados enquanto você também mexeu. Os seus dados foram mantidos. Para pegar os do outro celular, toque em Restaurar da nuvem.')}
+        pedeSync();
+      }else pedeSync();
     }
-    avisou=false;
-    var mudou=false;
-    if(rm&&rm.t>(S.bkT||0)){aplicarMain(rm);mudou=true}
     if(rdia){
-      var loc=JSON.stringify(S.sales.filter(function(s){return s.d===rdia.dia}));
-      if(loc!==rdia.json){S.sales=S.sales.filter(function(s){return s.d!==rdia.dia}).concat(JSON.parse(rdia.json));mudou=true}
+      var dia=rdia.dia,remote=[];try{remote=JSON.parse(rdia.json)}catch(e){}
+      var loc=S.sales.filter(function(s){return s.d===dia}),li=ids(loc),ri=ids(remote);
+      if(li===ri){if(base.dia[dia]!==li){base.dia[dia]=li;gravaBase()}}
+      else if(base.dia[dia]===li){
+        S.sales=S.sales.filter(function(s){return s.d!==dia}).concat(remote);base.dia[dia]=ri;gravaBase();mudou=true;
+      }else if(base.dia[dia]===ri){pedeSync()}
+      else{
+        var tem={};loc.forEach(function(s){tem[s.id]=1});
+        var falta=remote.filter(function(s){return !tem[s.id]});
+        if(falta.length){S.sales=S.sales.concat(falta);mudou=true}
+        pedeSync();
+      }
     }
     if(mudou){grava();try{render()}catch(e){}}
   }
