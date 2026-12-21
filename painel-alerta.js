@@ -614,7 +614,7 @@ window.__fb=window.__fb||(async function(){
 (function(){
   var tot=document.getElementById('tot');if(!tot)return;
   var card=document.createElement('div');card.className='card';card.id='rapida';
-  card.innerHTML='<b>Venda rápida</b><div id="rtop"></div><div class="mut" style="margin-top:12px">Venda por valor (sem escolher produtos)</div><input id="vrv" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off" style="margin-top:6px"><label style="margin-top:6px">Data da venda<input id="vrd" type="date"></label><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px"><button class="pri" type="button" data-vv="din">Dinheiro</button><button class="pri" type="button" data-vv="pix">Pix</button><button class="pri" type="button" data-vv="car">Cartão</button></div>';
+  card.innerHTML='<b>Venda rápida</b><div id="rtop"></div><div class="mut" style="margin-top:12px">Venda por valor (sem escolher produtos)</div><input id="vrv" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off" style="margin-top:6px"><label style="margin-top:6px">Data da venda<input id="vrd" type="date"></label><label class="chk"><input type="checkbox" id="vnf"> Com nota fiscal</label><label class="chk"><input type="checkbox" id="vsv"> Serviço</label><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px"><button class="pri" type="button" data-vv="din">Dinheiro</button><button class="pri" type="button" data-vv="pix">Pix</button><button class="pri" type="button" data-vv="car">Cartão</button></div>';
   tot.after(card);
   document.getElementById('vrd').value=today();
   var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
@@ -642,8 +642,8 @@ window.__fb=window.__fb||(async function(){
       if(!(v>0)){msg('Digite o valor da venda.');return}
       var t=rd(v);
       var dd=document.getElementById('vrd').value||today(),tt=dd===today()?Date.now():new Date(dd+'T12:00:00').getTime();
-      S.sales.push({id:uid(),t:tt,d:dd,pay:b.dataset.vv,tot:t,rec:t,cid:undefined,items:[{p:'avulso',n:'Venda avulsa',q:1,pr:t,c:0}]});
-      inp.value='';document.getElementById('vrd').value=today();save();render();msg('Venda de '+R(t)+' registrada em '+dd.split('-').reverse().join('/')+' ('+PL[b.dataset.vv]+').');
+      S.sales.push({id:uid(),t:tt,d:dd,pay:b.dataset.vv,tot:t,rec:t,cid:undefined,nf:document.getElementById('vnf').checked,srv:document.getElementById('vsv').checked,items:[{p:'avulso',n:'Venda avulsa',q:1,pr:t,c:0}]});
+      inp.value='';document.getElementById('vrd').value=today();document.getElementById('vnf').checked=false;document.getElementById('vsv').checked=false;save();render();msg('Venda de '+R(t)+' registrada em '+dd.split('-').reverse().join('/')+' ('+PL[b.dataset.vv]+').');
     }
   });
   new MutationObserver(pintar).observe(tot,{childList:true});
@@ -805,19 +805,45 @@ window.__fb=window.__fb||(async function(){
     var txt='\uFEFF'+L.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"'}).join(';')}).join('\r\n');
     var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download='contas-'+m+'.csv';a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1500);msg('Planilha baixada.');
   }
+  function cents(v){return Math.round((+v||0)*100)}
+  function BRL(c){return (c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}
+  function dadosMes(m){
+    var dias={};
+    (S.sales||[]).forEach(function(s){
+      if((s.d||'').slice(0,7)!==m)return;
+      var d=dias[s.d]||(dias[s.d]={sem:0,com:0,srv:0}),c=cents(s.tot);
+      if(s.srv)d.srv+=c;else if(s.nf)d.com+=c;else d.sem+=c;
+    });
+    var lista=Object.keys(dias).sort().map(function(k){var x=dias[k];return {d:k,sem:x.sem,com:x.com,srv:x.srv,tot:x.sem+x.com+x.srv}});
+    var T={sem:0,com:0,srv:0,tot:0};
+    lista.forEach(function(x){T.sem+=x.sem;T.com+=x.com;T.srv+=x.srv;T.tot+=x.tot});
+    return {lista:lista,T:T};
+  }
+  function parcial(m){return m>=hoje().slice(0,7)}
   function relatorio(){
-    var m=mes(),dias={},tot=0;
-    (S.sales||[]).forEach(function(s){if((s.d||'').slice(0,7)===m){dias[s.d]=(dias[s.d]||0)+s.tot;tot+=s.tot}});
-    var c=cfg(),rows=Object.keys(dias).sort().map(function(d){return '<tr><td>'+br(d)+'</td><td style="text-align:right">'+fm(dias[d])+'</td></tr>'}).join('');
+    var m=mes(),D=dadosMes(m),c=cfg(),mm=m.split('-'),par=parcial(m),agora=new Date().toLocaleString('pt-BR');
     var w=window.open('','_blank');if(!w){msg('O navegador bloqueou a janela. Permita pop-ups e tente de novo.');return}
-    var mm=m.split('-');
-    w.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório mensal de receitas brutas</title><style>body{font:15px/1.4 Arial,sans-serif;padding:20px;max-width:700px;margin:auto;color:#111}h1{font-size:18px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #999;padding:6px 8px}th{background:#eee;text-align:left}button{padding:10px 18px;font-size:15px}@media print{button{display:none}}</style>'
-      +'<h1>Relatório Mensal das Receitas Brutas</h1><p><b>Empreendedor:</b> '+esc(c.razao||'(preencha a razão social)')+'<br><b>CNPJ:</b> '+esc(c.cnpj||'(preencha o CNPJ)')+'<br><b>Período:</b> '+mm[1]+'/'+mm[0]+'</p>'
-      +'<table><tr><th>Dia</th><th style="text-align:right">Venda de mercadorias (comércio) - R$</th></tr>'+(rows||'<tr><td colspan="2">Sem vendas no mês</td></tr>')+'<tr><th>Total do mês</th><th style="text-align:right">'+fm(tot)+'</th></tr></table>'
-      +'<p>Receita com revenda de mercadorias sem nota fiscal emitida: R$ '+fm(tot)+'<br>Guarde as notas fiscais de compra junto com este relatório.</p><p>Data: ____/____/______ &nbsp; Assinatura: ______________________________</p><button onclick="print()">Imprimir ou salvar em PDF</button>');
+    var linhas=D.lista.map(function(x){return '<tr><td>'+br(x.d)+'</td><td class="n">'+BRL(x.sem)+'</td><td class="n">'+BRL(x.com)+'</td><td class="n">'+BRL(x.srv)+'</td><td class="n"><b>'+BRL(x.tot)+'</b></td></tr>'}).join('');
+    var dados=JSON.stringify({m:m,l:D.lista,T:D.T}).replace(/</g,'\\u003c');
+    w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório mensal de receitas brutas</title><style>'
+      +'body{font:15px/1.45 Arial,sans-serif;padding:18px;max-width:760px;margin:auto;color:#111}h1{font-size:19px;margin:0 0 8px}table{width:100%;border-collapse:collapse;margin:14px 0;font-variant-numeric:tabular-nums}td,th{border:1px solid #999;padding:6px 8px}th{background:#eee;text-align:left;font-size:13px}td.n,th.n{text-align:right}tfoot td{background:#f3f3f3;font-weight:700}'
+      +'.parcial{background:#fff3cd;border:2px solid #e0a800;color:#5a4000;border-radius:8px;padding:10px 12px;font-weight:700;margin:10px 0}.barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}.barra button{padding:10px 16px;font-size:15px}.barra label{font-size:14px}.rodape{margin-top:22px;padding-top:10px;border-top:1px solid #999;font-size:12px;color:#444}'
+      +'@media print{.nao-imprimir{display:none!important}body{padding:0}}</style></head><body>'
+      +'<h1>Relatório Mensal das Receitas Brutas</h1>'
+      +'<p><b>Empreendedor:</b> '+esc(c.razao||'(preencha a razão social)')+'<br><b>CNPJ:</b> <span id="cnpj" data-real="'+esc(cnpjFmt(c.cnpj)||'')+'">'+esc(cnpjFmt(c.cnpj)||'(preencha o CNPJ)')+'</span><br><b>Período:</b> '+mm[1]+'/'+mm[0]+'</p>'
+      +(par?'<div class="parcial">RELATÓRIO PARCIAL (em andamento): o mês ainda não foi encerrado e os valores podem mudar. Dados até '+agora+'.</div>':'')
+      +'<div class="barra nao-imprimir"><button type="button" onclick="print()">Imprimir ou salvar em PDF</button><button type="button" id="csv">Exportar CSV</button><label><input type="checkbox" id="mask"> Ocultar CNPJ (para capturas de tela)</label></div>'
+      +'<table><thead><tr><th>Dia</th><th class="n">Revenda sem NF</th><th class="n">Revenda com NF</th><th class="n">Serviços</th><th class="n">Total do dia</th></tr></thead><tbody>'+(linhas||'<tr><td colspan="5">Sem vendas no mês</td></tr>')+'</tbody>'
+      +'<tfoot><tr><td>Total do mês</td><td class="n">'+BRL(D.T.sem)+'</td><td class="n">'+BRL(D.T.com)+'</td><td class="n">'+BRL(D.T.srv)+'</td><td class="n">'+BRL(D.T.tot)+'</td></tr></tfoot></table>'
+      +'<p>Guarde as notas fiscais de compra e de venda junto com este relatório.</p><p>Data: ____/____/______ &nbsp; Assinatura: ______________________________</p>'
+      +'<div class="rodape">Gerado em '+agora+(par?' | relatório parcial':'')+'. Documento de controle interno: não substitui o relatório oficial nem a orientação do contador.</div>'
+      +'<script>var D='+dados+';'
+      +'function f2(c){return (c/100).toFixed(2).replace(".",",")}'
+      +'document.getElementById("mask").addEventListener("change",function(){var el=document.getElementById("cnpj"),r=el.getAttribute("data-real");if(!r)return;if(!this.checked){el.textContent=r;return}var tot=r.replace(/\\D/g,"").length,n=0;el.textContent=r.replace(/\\d/g,function(d){n++;return n>tot-2?d:"*"})});'
+      +'document.getElementById("csv").addEventListener("click",function(){var L=[["Dia","Revenda sem NF","Revenda com NF","Servicos","Total do dia"]];D.l.forEach(function(x){var p=x.d.split("-");L.push([p[2]+"/"+p[1]+"/"+p[0],f2(x.sem),f2(x.com),f2(x.srv),f2(x.tot)])});L.push(["Total do mes",f2(D.T.sem),f2(D.T.com),f2(D.T.srv),f2(D.T.tot)]);var t="\\uFEFF"+L.map(function(r){return r.map(function(v){return "\\""+String(v).replace(/"/g,"\\"\\"")+"\\""}).join(";")}).join("\\r\\n");var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv;charset=utf-8"}));a.download="receitas-brutas-"+D.m+".csv";a.click()});'
+      +'<\/script></body></html>');
     w.document.close();
   }
-  
   var nota=null,scanSt=null,scanT=null;
   var cnpjFmt=function(c){return String(c||'').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')};
   function dvOk(k){var s=0,p=2,i;for(i=42;i>=0;i--){s+=(+k[i])*p;p=p===9?2:p+1}var r=s%11,dv=r<2?0:11-r;return dv===+k[43]}
@@ -1109,4 +1135,65 @@ window.__fb=window.__fb||(async function(){
     x.Au.onAuthStateChanged(x.auth,function(u){if(un){un();un=null}lista={};dono=false;checar()});
   });
   pintar();
+})();
+
+/* Resumo: marcar cada venda como "com nota fiscal" e/ou "serviço" (usado no relatório mensal) */
+(function(){
+  var res=document.getElementById('res');if(!res)return;
+  function marca(){
+    res.querySelectorAll('.row').forEach(function(r){
+      if(r.querySelector('.fl3'))return;
+      var c=r.querySelector('button[data-a="cancel"]');if(!c)return;
+      var s=S.sales.find(function(x){return x.id===c.dataset.id});if(!s)return;
+      var d=document.createElement('div');d.className='fl3';d.style.cssText='display:flex;gap:16px;flex-wrap:wrap';
+      d.innerHTML='<button class="del" type="button" style="color:var(--br)" data-fl="nf" data-id="'+s.id+'">Com nota fiscal: '+(s.nf?'sim':'não')+'</button><button class="del" type="button" style="color:var(--br)" data-fl="srv" data-id="'+s.id+'">Serviço: '+(s.srv?'sim':'não')+'</button>';
+      c.before(d);
+    });
+  }
+  res.addEventListener('click',function(e){
+    var b=e.target.closest('button[data-fl]');if(!b)return;
+    var s=S.sales.find(function(x){return x.id===b.dataset.id});if(!s)return;
+    s[b.dataset.fl]=!s[b.dataset.fl];save();render();
+  });
+  new MutationObserver(marca).observe(res,{childList:true});marca();
+})();
+
+/* Memória do navegador: as fotos dos produtos saem do armazenamento principal e o painel avisa se não conseguir salvar */
+(function(){
+  try{if(localStorage.getItem(KEY))localStorage.removeItem('lojinha_v2')}catch(e){}
+  var DBN='pe_img',ST='kv',timer=null,pronto=false;
+  function abre(){return new Promise(function(ok,no){var q=indexedDB.open(DBN,1);q.onupgradeneeded=function(){q.result.createObjectStore(ST)};q.onsuccess=function(){ok(q.result)};q.onerror=function(){no(q.error)}})}
+  function lerImgs(){return abre().then(function(db){return new Promise(function(ok){var t=db.transaction(ST).objectStore(ST).get('imgs');t.onsuccess=function(){ok(t.result||null)};t.onerror=function(){ok(null)}})}).catch(function(){return null})}
+  function gravaImgs(m){return abre().then(function(db){db.transaction(ST,'readwrite').objectStore(ST).put(m,'imgs')}).catch(function(){})}
+  function avisaCheia(){
+    if(document.getElementById('pe-cheio'))return;
+    var b=document.createElement('div');b.id='pe-cheio';
+    b.style.cssText='position:fixed;left:10px;right:10px;top:10px;z-index:90;background:#b3201f;color:#fff;border-radius:14px;padding:12px 14px;font-weight:700;font-size:14px';
+    b.textContent='A memória do navegador está cheia: as últimas mudanças NÃO estão sendo salvas neste celular. Baixe um backup na aba Estoque e me avise.';
+    document.body.appendChild(b);
+  }
+  var orig=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){
+    if(k===KEY&&typeof v==='string'){
+      try{
+        var o=JSON.parse(v),m={},n=0;
+        (o.products||[]).forEach(function(p){if(p.img){m[p.id]=p.img;delete p.img;n++}});
+        v=JSON.stringify(o);
+        if(pronto||n){clearTimeout(timer);timer=setTimeout(function(){gravaImgs(m)},600)}
+      }catch(e){}
+    }
+    try{return orig.call(this,k,v)}catch(e){if(k===KEY)avisaCheia();throw e}
+  };
+  lerImgs().then(function(m){
+    if(m){var ch=false;S.products.forEach(function(p){if(!p.img&&m[p.id]){p.img=m[p.id];ch=true}});if(ch)try{render()}catch(e){}}
+    pronto=true;
+  });
+  function uso(){
+    var el=document.getElementById('pe-mem'),bk=document.getElementById('bkst');
+    if(!el&&bk&&bk.parentNode){el=document.createElement('div');el.id='pe-mem';el.className='mut';bk.parentNode.appendChild(el)}
+    if(!el)return;
+    var t=0;try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);t+=(k.length+String(localStorage.getItem(k)).length)*2}}catch(e){}
+    el.textContent='Memória do navegador usada: '+(t/1048576).toFixed(1).replace('.',',')+' MB de uns 5 MB.';
+  }
+  setInterval(uso,10000);setTimeout(uso,1500);
 })();
