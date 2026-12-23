@@ -980,15 +980,15 @@ window.__fb=window.__fb||(async function(){
   setInterval(organizar,3000);
 })();
 
-/* Sincronia entre os celulares dos donos (versão segura: nunca apaga o que ainda não foi enviado) */
+/* Sincronia entre os celulares dos donos (v3): junta as mudanças dos dois lados e nunca apaga o que ainda não subiu */
 (function(){
   if(typeof S==='undefined')return;
-  var ctx=null,tocou=0,rm=null,rdia=null,restaurando=false,avisou=false,un=[],diaOuvido='',ultSync=0;
-  var BK='pe_base',base={main:null,dia:{}};
+  var VERSAO='20261222',ARR=['clients','led','loss','buys','adj','desp'];
+  var ctx=null,tocou=0,rm=null,rdias={},procM='',procD={},sujo=true,restaurando=false,avisou=false,un=[],ultSync=0,ultMerge=0,estado='';
+  var BK='pe_base3',base={prod:null,arr:{},cfg:null,dia:{}};
   try{var b0=JSON.parse(localStorage.getItem(BK)||'null');if(b0&&b0.dia)base=b0}catch(e){}
   var gravaBase=function(){try{localStorage.setItem(BK,JSON.stringify(base))}catch(e){}};
-  var hojeStr=function(){return new Date().toLocaleDateString('sv-SE')};
-  var sv=window.save;window.save=function(){tocou=Date.now();return sv.apply(this,arguments)};
+  var sv=window.save;window.save=function(){tocou=Date.now();sujo=true;return sv.apply(this,arguments)};
   var vazio=function(){return !S.products.length&&!S.sales.length&&!S.led.length};
   var foco=function(){var a=document.activeElement;return !!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))};
   function grava(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -997,14 +997,73 @@ window.__fb=window.__fb||(async function(){
     if(Array.isArray(o))return '['+o.map(stable).join(',')+']';
     return '{'+Object.keys(o).filter(function(k){return o[k]!==undefined}).sort().map(function(k){return JSON.stringify(k)+':'+stable(o[k])}).join(',')+'}';
   }
+  function semImg(p){var q={};Object.keys(p).forEach(function(k){if(k!=='img')q[k]=p[k]});return q}
   function mainSig(){
     var m={};Object.keys(S).forEach(function(k){if(k!=='sales'&&k!=='bkT')m[k]=S[k]});
-    m.products=(S.products||[]).map(function(p){var q={};Object.keys(p).forEach(function(k){if(k!=='img')q[k]=p[k]});return q});
+    m.products=(S.products||[]).map(semImg);
     return stable(m);
   }
-  function remSig(json){try{return stable(JSON.parse(json))}catch(e){return ''}}
   function ids(a){return a.map(function(s){return s.id}).sort().join('|')}
   function pedeSync(){if(Date.now()-ultSync>20000){ultSync=Date.now();if(window.cloudSync)window.cloudSync()}}
+  function setBase(R){
+    base.prod={};(R.products||[]).forEach(function(p){base.prod[p.id]=stable(semImg(p))});
+    base.arr={};ARR.forEach(function(n){base.arr[n]=(R[n]||[]).map(function(x){return x.id})});
+    base.cfg=JSON.parse(JSON.stringify(R.cfg||{}));
+    gravaBase();
+  }
+  function mesclaProdutos(R){
+    var lp={},rp={},ordem=[],out=[];
+    (S.products||[]).forEach(function(p){lp[p.id]=p});
+    (R.products||[]).forEach(function(p){rp[p.id]=p;ordem.push(p.id)});
+    (S.products||[]).forEach(function(p){if(!rp[p.id])ordem.push(p.id)});
+    ordem.forEach(function(id){
+      var l=lp[id],r=rp[id],ls=l?stable(semImg(l)):null,rs=r?stable(semImg(r)):null,bs=base.prod[id]||null;
+      if(ls===rs){if(l)out.push(l);return}
+      if(ls===bs){if(r){var m=Object.assign({},r);if(l&&l.img)m.img=l.img;out.push(m)}return}
+      if(rs===bs){if(l)out.push(l);return}
+      if(l&&r&&bs){
+        var bo=JSON.parse(bs),m3={};
+        Object.keys(Object.assign({},r,l)).forEach(function(k){m3[k]=(stable(l[k])!==stable(bo[k]))?l[k]:r[k]});
+        if(typeof bo.qty==='number')m3.qty=bo.qty+((+l.qty||0)-bo.qty)+((+r.qty||0)-bo.qty);
+        if(l.img)m3.img=l.img;out.push(m3);
+      }else if(l)out.push(l);else if(r)out.push(r);
+    });
+    return out;
+  }
+  function mesclaArr(nome,Ra){
+    var L=S[nome]||[],R=Ra||[],b=base.arr[nome],li={},ri={},bi={},res=[];
+    L.forEach(function(x){li[x.id]=x});R.forEach(function(x){ri[x.id]=x});(b||[]).forEach(function(id){bi[id]=1});
+    var ordem=R.map(function(x){return x.id}).concat(L.filter(function(x){return !ri[x.id]}).map(function(x){return x.id}));
+    ordem.forEach(function(id){
+      var inL=!!li[id],inR=!!ri[id],inB=!!bi[id];
+      if(inL&&inR)res.push(li[id]);
+      else if(inL){if(!(b&&inB))res.push(li[id])}
+      else if(inR){if(!(b&&inB))res.push(ri[id])}
+    });
+    return res;
+  }
+  function mesclaCfg(Rc){
+    var L=S.cfg||{},R=Rc||{},b=base.cfg,out={};
+    Object.keys(Object.assign({},R,L)).forEach(function(k){
+      var lv=L[k],rv=R[k];
+      if(stable(lv)===stable(rv)){if(lv!==undefined)out[k]=lv;return}
+      if(!b){if(lv!==undefined&&lv!==''&&lv!==null)out[k]=lv;else if(rv!==undefined)out[k]=rv;return}
+      if(stable(lv)===stable(b[k])){if(rv!==undefined)out[k]=rv}else out[k]=lv;
+    });
+    return out;
+  }
+  function campos(){
+    var c=S.cfg||{},set=function(id,v){var e=document.getElementById(id);if(e&&document.activeElement!==e)e.value=v==null?'':v};
+    set('px',c.pix);set('pn',c.pnome);set('pc',c.pcid);set('pw',c.wa);set('nt',c.ntfy);set('ofrom',c.from||'07:00');set('oto',c.to||'23:00');set('sn',c.name);
+    var o=document.getElementById('oopen');if(o)o.checked=c.open!==false;var a=document.getElementById('oauto');if(a)a.checked=!!c.auto;
+  }
+  function aplicarMain(R,t){
+    var novo=Object.assign({},S,{products:mesclaProdutos(R),cfg:mesclaCfg(R.cfg)});
+    ARR.forEach(function(n){novo[n]=mesclaArr(n,R[n])});
+    novo.days=Object.assign({},R.days||{},S.days||{});
+    novo.bkT=Math.max(S.bkT||0,t||0);
+    S=novo;setBase(R);campos();
+  }
   async function restaurarTudo(){
     var x=ctx,ds=await x.F.getDocs(x.F.collection(x.db,'backup')),main=null,t=0,sales=[];
     ds.forEach(function(d){
@@ -1016,63 +1075,89 @@ window.__fb=window.__fb||(async function(){
     ps.forEach(function(d){if(d.data().img)im[d.id]=d.data().img});
     (main.products||[]).forEach(function(p){if(im[p.id])p.img=im[p.id]});
     S=Object.assign(DEF(),main,{sales:sales,bkT:t});cart={};grava();
-    base={main:mainSig(),dia:{}};
+    setBase(main);base.dia={};
     var porDia={};sales.forEach(function(s){(porDia[s.d]=porDia[s.d]||[]).push(s)});
     Object.keys(porDia).forEach(function(d){base.dia[d]=ids(porDia[d])});
-    gravaBase();render();
+    gravaBase();campos();render();
     return true;
   }
-  function aplicarMain(d){
-    var m=JSON.parse(d.json),img={};
-    S.products.forEach(function(p){if(p.img)img[p.id]=p.img});
-    (m.products||[]).forEach(function(p){if(img[p.id])p.img=img[p.id]});
-    var sales=S.sales;S=Object.assign(DEF(),m,{sales:sales,bkT:d.t});
+  function buscaImgs(){
+    if(buscaImgs.t&&Date.now()-buscaImgs.t<60000)return;buscaImgs.t=Date.now();
+    var x=ctx;if(!x)return;
+    x.F.getDocs(x.F.collection(x.db,'products')).then(function(ps){
+      var im={};ps.forEach(function(d){if(d.data().img)im[d.id]=d.data().img});
+      var ch=false;S.products.forEach(function(p){if(!p.img&&im[p.id]){p.img=im[p.id];ch=true}});
+      if(ch){grava();try{render()}catch(e){}}
+    }).catch(function(){});
   }
   function ouvir(){
     un.forEach(function(f){f()});un=[];
     if(!ctx||!ctx.auth.currentUser)return;
-    var x=ctx,dia=hojeStr();diaOuvido=dia;
-    un.push(x.F.onSnapshot(x.F.doc(x.db,'backup','main'),function(s){rm=s.exists()?{t:s.data().t||0,json:s.data().json}:null},function(){}));
-    un.push(x.F.onSnapshot(x.F.doc(x.db,'backup','s-'+dia),function(s){rdia=s.exists()?{dia:dia,json:s.data().json}:null},function(){}));
+    var x=ctx;
+    un.push(x.F.onSnapshot(x.F.collection(x.db,'backup'),function(s){
+      s.docChanges().forEach(function(c){
+        var d=c.doc;
+        if(d.id==='main'){rm=c.type==='removed'?null:{t:d.data().t||0,json:d.data().json}}
+        else if(d.id.indexOf('s-')===0){var dia=d.id.slice(2);if(c.type==='removed')delete rdias[dia];else rdias[dia]=d.data().json}
+      });
+      sujo=true;
+    },function(){}));
+  }
+  function mostra(){
+    var el=document.getElementById('ad-sinc');if(!el)return;
+    el.textContent='Versão do painel: '+VERSAO+'. Sincronia: '+(estado||'conferindo...');
   }
   async function tentar(){
-    var x=ctx;if(!x||!x.auth.currentUser||restaurando||document.hidden)return;
-    if(diaOuvido!==hojeStr()){ouvir();return}
+    var x=ctx;if(!x||!x.auth.currentUser||restaurando||document.hidden){mostra();return}
     if(vazio()){
-      if(rm){restaurando=true;try{if(await restaurarTudo())msg('Dados carregados da nuvem.')}catch(e){}restaurando=false}
-      return;
+      if(rm){restaurando=true;try{if(await restaurarTudo()){estado='em dia';msg('Dados carregados da nuvem.')}}catch(e){}restaurando=false}
+      mostra();return;
     }
     if(foco()||Date.now()-tocou<5000)return;
-    var mudou=false,i;
-    if(rm){
-      var ms=mainSig(),rs=remSig(rm.json);
-      if(rs&&ms===rs){if(base.main!==ms){base.main=ms;gravaBase()}}
-      else if(rs&&base.main===ms){aplicarMain(rm);base.main=mainSig();gravaBase();mudou=true}
-      else if(rs&&base.main!==rs){
-        if(rm.t>(S.bkT||0)&&!avisou){avisou=true;msg('O outro celular alterou os dados enquanto você também mexeu. Os seus dados foram mantidos. Para pegar os do outro celular, toque em Restaurar da nuvem.')}
-        pedeSync();
-      }else pedeSync();
+    if(!sujo){mostra();return}
+    sujo=false;
+    var mudou=false,pend=false,R=null;
+    if(rm){try{R=JSON.parse(rm.json)}catch(e){}}
+    if(R){
+      var ms=mainSig(),rs=stable(R);
+      if(ms===rs){if(!base.prod||stable(base.prod)!==stable((function(){var o={};(R.products||[]).forEach(function(p){o[p.id]=stable(semImg(p))});return o})()))setBase(R);estado='em dia'}
+      else if(!base.prod){estado='dados diferentes do celular principal: toque em Atualizar tudo da nuvem agora'}
+      else{aplicarMain(R,rm.t);mudou=true;pend=true;estado='junto os dois lados'}
     }
-    if(rdia){
-      var dia=rdia.dia,remote=[];try{remote=JSON.parse(rdia.json)}catch(e){}
+    Object.keys(rdias).forEach(function(dia){
+      var remote=[];try{remote=JSON.parse(rdias[dia])}catch(e){return}
       var loc=S.sales.filter(function(s){return s.d===dia}),li=ids(loc),ri=ids(remote);
       if(li===ri){if(base.dia[dia]!==li){base.dia[dia]=li;gravaBase()}}
-      else if(base.dia[dia]===li){
-        S.sales=S.sales.filter(function(s){return s.d!==dia}).concat(remote);base.dia[dia]=ri;gravaBase();mudou=true;
-      }else if(base.dia[dia]===ri){pedeSync()}
+      else if(base.dia[dia]===li){S.sales=S.sales.filter(function(s){return s.d!==dia}).concat(remote);base.dia[dia]=ri;gravaBase();mudou=true}
+      else if(base.dia[dia]===ri){pend=true}
       else{
         var tem={};loc.forEach(function(s){tem[s.id]=1});
         var falta=remote.filter(function(s){return !tem[s.id]});
         if(falta.length){S.sales=S.sales.concat(falta);mudou=true}
-        pedeSync();
+        pend=true;
       }
-    }
-    if(mudou){grava();try{render()}catch(e){}}
+    });
+    if(pend)pedeSync();
+    if(mudou){grava();try{render()}catch(e){}if(S.products.some(function(p){return !p.img}))buscaImgs()}
+    mostra();
   }
   setInterval(tentar,3000);
+  window.__sincTudo=async function(){
+    if(!ctx||!ctx.auth.currentUser){msg('Entre na conta da loja online primeiro (aba Pedidos).');return}
+    if(!confirm('Isto troca os dados DESTE celular pelos da nuvem (os mesmos do celular principal). Continuar?'))return;
+    restaurando=true;
+    try{if(await restaurarTudo()){estado='em dia';msg('Tudo atualizado com os dados da nuvem.')}else msg('Ainda não há backup na nuvem.')}
+    catch(e){msg('Não consegui atualizar agora. Confira a internet e as permissões.')}
+    restaurando=false;mostra();
+  };
+  window.__atualizarApp=async function(){
+    try{if(navigator.serviceWorker){var rs=await navigator.serviceWorker.getRegistrations();for(var i=0;i<rs.length;i++)await rs[i].unregister()}}catch(e){}
+    try{if(window.caches){var ks=await caches.keys();for(var j=0;j<ks.length;j++)await caches.delete(ks[j])}}catch(e){}
+    location.reload();
+  };
   window.__fb.then(function(x){
     if(!x)return;ctx=x;
-    x.Au.onAuthStateChanged(x.auth,function(u){rm=null;rdia=null;ouvir()});
+    x.Au.onAuthStateChanged(x.auth,function(u){rm=null;rdias={};sujo=true;ouvir()});
   });
 })();
 
@@ -1095,7 +1180,7 @@ window.__fb=window.__fb||(async function(){
   var g=function(id){return document.getElementById(id)};
   var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
   var c=document.createElement('div');c.className='card';
-  c.innerHTML='<details class="acc" open><summary>Administradores</summary><div class="accb"><div class="mut" id="ad-st"></div><div id="ad-btns" style="display:grid;grid-template-columns:1fr 1fr;gap:8px" hidden><button class="sec" type="button" data-ad="copiar">Copiar meu e-mail</button><button class="sec" type="button" data-ad="zap">Pedir acesso pelo WhatsApp</button></div><div id="ad-list"></div><div id="ad-add" class="add" hidden><input id="ad-em" type="email" placeholder="E-mail do novo administrador" autocomplete="off"><button class="pri" type="button" data-ad="add">Adicionar administrador</button></div></div></details>';
+  c.innerHTML='<details class="acc" open><summary>Administradores</summary><div class="accb"><div class="mut" id="ad-st"></div><div class="mut" id="ad-sinc"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="sec" type="button" data-ad="tudo">Atualizar tudo da nuvem agora</button><button class="sec" type="button" data-ad="app">Atualizar o app (limpar cache)</button></div><div id="ad-btns" style="display:grid;grid-template-columns:1fr 1fr;gap:8px" hidden><button class="sec" type="button" data-ad="copiar">Copiar meu e-mail</button><button class="sec" type="button" data-ad="zap">Pedir acesso pelo WhatsApp</button></div><div id="ad-list"></div><div id="ad-add" class="add" hidden><input id="ad-em" type="email" placeholder="E-mail do novo administrador" autocomplete="off"><button class="pri" type="button" data-ad="add">Adicionar administrador</button></div></div></details>';
   ol.appendChild(c);
   var ctx=null,un=null,eu='',dono=false,lista={};
   function say(m){var e=g('msg');if(!e)return;e.textContent=m;clearTimeout(say.t);say.t=setTimeout(function(){e.textContent=''},5000)}
@@ -1117,6 +1202,8 @@ window.__fb=window.__fb||(async function(){
   c.addEventListener('click',async function(e){
     var b=e.target.closest('button');if(!b||!b.dataset.ad)return;
     var a=b.dataset.ad;
+    if(a==='tudo'){if(window.__sincTudo)window.__sincTudo();return}
+    if(a==='app'){if(window.__atualizarApp)window.__atualizarApp();return}
     if(a==='copiar'){try{await navigator.clipboard.writeText(eu);say('E-mail copiado.')}catch(x){say('Seu e-mail: '+eu)}}
     else if(a==='zap')window.open('https://wa.me/?text='+encodeURIComponent('Oi! Meu e-mail no painel da loja é '+eu+'. Me adicione como administradora, por favor.'),'_blank');
     else if(a==='add'){
