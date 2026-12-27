@@ -346,7 +346,7 @@ function pixKey(k){
   return d.length>=11&&/^[\d.\/-]+$/.test(k)?d:k;
 }
 function pixCode(o){
-  const p='000201010211'+tl('26',tl('00','br.gov.bcb.pix')+tl('01',pixKey(cfg.pix)))+'52040000'+'5303986'+tl('54',(+o.total).toFixed(2))+'5802BR'+tl('59',asc(cfg.nome||'LOJA',25))+tl('60',asc(cfg.cidade||'BRASIL',15))+tl('62',tl('05',String(o.id).replace(/[^A-Za-z0-9]/g,'').slice(0,20)||'***'))+'6304';
+  const p='000201010211'+tl('26',tl('00','br.gov.bcb.pix')+tl('01',pixKey(cfg.pix)))+'52040000'+'5303986'+tl('54',(+(o.pay==='mix'?o.px:o.total)).toFixed(2))+'5802BR'+tl('59',asc(cfg.nome||'LOJA',25))+tl('60',asc(cfg.cidade||'BRASIL',15))+tl('62',tl('05',String(o.id).replace(/[^A-Za-z0-9]/g,'').slice(0,20)||'***'))+'6304';
   return p+crc(p);
 }
 const hm=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()),g=t=>+p.find(x=>x.type===t).value;return (g('hour')%24)*60+g('minute')};
@@ -374,7 +374,7 @@ function render(){
   const isA=i=>{const p=P(i.p),c=p?nz(p.cat):'';return c==='acai'||c.indexOf('ingrediente')===0||c.indexOf('cobertura')===0};
   const ac=orders.filter(o=>ST[o.st]&&(o.items||[]).some(isA)).sort((a,b)=>b.t-a.t);
   $('#orders').innerHTML=ac.map(o=>`<div class="card"><div class="rh"><span class="pill ${o.st}">${ST[o.st]}</span><b>${R(o.total)}</b></div>${o.code&&['novo','sep','pronto'].includes(o.st)?`<div class="cod">Código de retirada <b>${o.code}</b></div>`:''}${itensHtml(o)}`
-    +(o.pay==='pix'&&!o.paid?(cfg.pix?`<div class="mut" style="margin-top:8px">Pague ${R(o.total)} por Pix: copie o código e cole no app do banco, em Pix Copia e Cola.</div><textarea readonly rows="4" onfocus="this.select()">${pixCode(o)}</textarea><button class="sec" data-c="${o.id}">Copiar código Pix</button><button class="pri" data-p="${o.id}"${told[o.id]?' disabled':''}>${told[o.id]?'Aviso enviado. Aguarde a confirmação':'Já paguei'}</button>`:'<div class="mut">A loja ainda não cadastrou a chave Pix. Fale com a loja.</div>'):'<div class="mut">Pagamento confirmado pela loja.</div>')+'</div>').join('')||'<p class="mut">Nenhum pedido em andamento.</p>';
+    +((o.pay==='pix'||o.pay==='mix')&&!o.paid?(cfg.pix?`<div class="mut" style="margin-top:8px">Pague ${R(o.pay==='mix'?o.px:o.total)} por Pix${o.pay==='mix'?' (o restante, '+R(o.total-o.px)+', é em dinheiro na retirada)':''}: copie o código e cole no app do banco, em Pix Copia e Cola.</div><textarea readonly rows="4" onfocus="this.select()">${pixCode(o)}</textarea><button class="sec" data-c="${o.id}">Copiar código Pix</button><button class="pri" data-p="${o.id}"${told[o.id]?' disabled':''}>${told[o.id]?'Aviso enviado. Aguarde a confirmação':'Já paguei'}</button>`:'<div class="mut">A loja ainda não cadastrou a chave Pix. Fale com a loja.</div>'):'<div class="mut">Pagamento confirmado pela loja.</div>')+'</div>').join('')||'<p class="mut">Nenhum pedido em andamento.</p>';
   $('#nt').hidden=!(window.Notification&&Notification.permission==='default');
 }
 function ready(o){
@@ -388,7 +388,7 @@ async function order(fromParent){
   if(!cups.length)return;
   if(!aberta(cfg)){msg('A loja não está recebendo pedidos agora.');return}
   if(!cfg.pix){msg('A loja ainda não cadastrou a chave Pix. Fale com a loja.');return}
-  if(fromParent){try{const pv=parent.document.getElementById('pay');if(pv&&pv.value!=='pix'){msg('Pedidos com açaí são pagos por Pix. Escolha Pix na forma de pagamento.');return}}catch(e){}}
+  if(fromParent){try{const pv=parent.document.getElementById('pay');if(pv&&pv.value!=='pix'&&pv.value!=='mix'){msg('Pedidos com açaí são pagos por Pix ou Pix + dinheiro. Escolha uma dessas formas de pagamento.');return}}catch(e){}}
   const store=storeItems(),multi=cups.length>1,items=[];
   cups.forEach((c,k)=>{const s=multi?' (copo '+(k+1)+')':'',b=P(c.b);items.push({p:b.id,n:b.name+s,q:1,pr:b.price});c.i.forEach(id=>{const g=P(id);items.push({p:id,n:'+ '+g.name+s,q:1,pr:g.price})})});
   store.forEach(i=>items.push(i));
@@ -396,10 +396,12 @@ async function order(fromParent){
   const code=String(100+crypto.getRandomValues(new Uint32Array(1))[0]%900),obs=(($('#obs2').value||'').trim()||(()=>{try{return parent.document.getElementById('obs').value.trim()}catch(e){return ''}})()).slice(0,140),ri=retInfo();
   if(ri.err){msg(ri.err);return}
   const ret=ri.txt;
-  const ref=await addDoc(collection(db,'orders'),{uid:me.uid,name,items,total,pay:'pix',st:'novo',paid:false,code,obs,ret,agenda:ri.ts,cupom:cp,desc:dsc,t:Date.now()});
+  let payv='pix',px=0;
+  if(fromParent){try{if(parent.document.getElementById('pay').value==='mix'){px=Math.round((parseFloat(String(parent.document.getElementById('pixparte').value).replace(',','.'))||0)*100)/100;if(!(px>0&&px<total)){msg('Digite quanto vai pagar no Pix. Precisa ser maior que zero e menor que '+R(total)+'.');return}payv='mix'}}catch(e){}}
+  const ref=await addDoc(collection(db,'orders'),{uid:me.uid,name,items,total,pay:payv,px,st:'novo',paid:false,code,obs,ret,agenda:ri.ts,cupom:cp,desc:dsc,t:Date.now()});
   ntfy('Novo pedido de açaí','O cliente '+name+' fez um pedido de '+R(total)+'. Abra o app para ver.');
-  let ok=false;try{await navigator.clipboard.writeText(pixCode({id:ref.id,total}));ok=true}catch(e){}
-  cups=[];base=null;pick=new Set();clearStore(store);$('#obs2').value='';$('#ret2').value='';$('#retdt2').value='';$('#retdt2').hidden=true;$('#cup2').value='';try{parent.document.getElementById('obs').value='';parent.document.getElementById('ret').value='';parent.document.getElementById('retdt').value='';parent.document.getElementById('retdt').hidden=true;parent.document.getElementById('cupom').value='';parent.__cupom=null}catch(e){}render();if(fromParent)goPed();
+  let ok=false;try{await navigator.clipboard.writeText(pixCode({id:ref.id,total,pay:payv,px}));ok=true}catch(e){}
+  cups=[];base=null;pick=new Set();clearStore(store);$('#obs2').value='';$('#ret2').value='';$('#retdt2').value='';$('#retdt2').hidden=true;$('#cup2').value='';try{parent.document.getElementById('obs').value='';parent.document.getElementById('ret').value='';parent.document.getElementById('retdt').value='';parent.document.getElementById('retdt').hidden=true;parent.document.getElementById('cupom').value='';parent.document.getElementById('pixparte').value='';parent.__cupom=null}catch(e){}render();if(fromParent)goPed();
   msg((ok?'Pedido enviado! Código Pix copiado: cole no app do banco. ':'Pedido enviado! Copie o código Pix abaixo. ')+'Seu código de retirada: '+code+'. Guarde-o.');
 }
 document.addEventListener('click',async e=>{
