@@ -35,7 +35,7 @@ function conferir(){
   var m=Object.keys(ords).filter(function(k){return String(ords[k].code||'')===v}).map(function(k){return {id:k,o:ords[k]}}).sort(function(a,b){return b.o.t-a.o.t}).slice(0,3);
   if(!m.length){add('Nenhum pedido com esse código.',false);return}
   m.forEach(function(x){var o=x.o,ok=['novo','sep','pronto'].indexOf(o.st)>=0;
-    add((ok?'Confere: ':o.st==='ent'?'Já entregue: ':'Cancelado: ')+(o.name||'Cliente')+', '+R(o.total)+', '+(o.items||[]).map(function(i){return i.q+'x '+i.n}).join(', ')+' ('+LB[o.st]+', '+(o.pay==='mix'?'Pix '+R(o.px)+(o.paid?' confirmado':' a confirmar')+' + dinheiro '+R(o.total-o.px):o.pay==='pix'?(o.paid?'Pix confirmado':'Pix a confirmar'):o.pay==='din'?'dinheiro na retirada':o.pay==='car'?'cartão na retirada':'fiado')+')',ok)});
+    add((ok?'Confere: ':o.st==='ent'?'Já entregue: ':'Cancelado: ')+(o.name||'Cliente')+', '+R(o.total)+', '+(o.items||[]).map(function(i){return i.q+'x '+i.n}).join(', ')+' ('+LB[o.st]+', '+(o.pay==='mix'?pgTxt(pgOf(o))+(pgOf(o).pix>0?(o.paid?' (Pix confirmado)':' (Pix a confirmar)'):''):o.pay==='pix'?(o.paid?'Pix confirmado':'Pix a confirmar'):o.pay==='din'?'dinheiro na retirada':o.pay==='car'?'cartão na retirada':'fiado')+')',ok)});
 }
 (function(){
   if(!list||!list.previousElementSibling)return;
@@ -51,7 +51,7 @@ function mark(){
       var b=card.querySelector('button[data-id]');if(!b)return;
       var o=ords[b.dataset.id];if(!o||['novo','sep','pronto'].indexOf(o.st)<0)return;
       if(o.obs&&!card.querySelector('.obs3')){var rh=card.querySelector('.rh'),ob=document.createElement('div');ob.className='obs3';ob.textContent='Obs: '+o.obs;ob.style.cssText='background:#fff3b0;color:#5a4000;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;font-weight:700';if(rh)rh.after(ob)}
-      var ex=[];if(o.ret&&!/^em\s+\d+\s*(min|hora)/i.test(o.ret))ex.push('Retirada: '+o.ret);if(o.pay==='mix')ex.push('Cobrar em dinheiro na retirada: '+R(rd(o.total-o.px)));if(o.pay==='din'&&o.troco>o.total)ex.push('Troco para '+R(o.troco)+': devolver '+R(o.troco-o.total));
+      var ex=[];if(o.ret&&!/^em\s+\d+\s*(min|hora)/i.test(o.ret))ex.push('Retirada: '+o.ret);if(o.pay==='mix'){var g0=pgOf(o),rs=[];if(g0.din)rs.push('dinheiro '+R(g0.din));if(g0.car)rs.push('cartão '+R(g0.car));if(rs.length)ex.push('Cobrar na retirada: '+rs.join(' + '))}if(o.pay==='din'&&o.troco>o.total)ex.push('Troco para '+R(o.troco)+': devolver '+R(o.troco-o.total));
       if(ex.length&&!card.querySelector('.ret3')){var rh2=card.querySelector('.rh'),r3=document.createElement('div');r3.className='ret3';r3.textContent=ex.join(' | ');r3.style.cssText='background:#e3ecff;color:#10295a;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px;font-weight:700';if(rh2)rh2.after(r3)}
       var t=problema(o);if(!t)return;
       var d=document.createElement('div');d.className='alerta';
@@ -614,7 +614,7 @@ window.__fb=window.__fb||(async function(){
 (function(){
   var tot=document.getElementById('tot');if(!tot)return;
   var card=document.createElement('div');card.className='card';card.id='rapida';
-  card.innerHTML='<b>Venda rápida</b><div id="rtop"></div><div class="mut" style="margin-top:12px">Venda por valor (sem escolher produtos)</div><input id="vrv" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off" style="margin-top:6px"><input id="vpx" inputmode="decimal" placeholder="Só para Pix + dinheiro: quanto foi no Pix (R$)" autocomplete="off" style="margin-top:6px"><label style="margin-top:6px">Data da venda<input id="vrd" type="date"></label><label class="chk"><input type="checkbox" id="vnf"> Com nota fiscal</label><label class="chk"><input type="checkbox" id="vsv"> Serviço</label><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px"><button class="pri" type="button" data-vv="din">Dinheiro</button><button class="pri" type="button" data-vv="pix">Pix</button><button class="pri" type="button" data-vv="car">Cartão</button><button class="pri" type="button" data-vv="mix" style="grid-column:span 2">Pix + dinheiro</button></div>';
+  card.innerHTML='<b>Venda rápida</b><div id="rtop"></div><div class="mut" style="margin-top:12px">Venda por valor (sem escolher produtos)</div><input id="vrv" inputmode="decimal" placeholder="Valor (R$)" autocomplete="off" style="margin-top:6px"><label style="margin-top:6px">Data da venda<input id="vrd" type="date"></label><label class="chk"><input type="checkbox" id="vnf"> Com nota fiscal</label><label class="chk"><input type="checkbox" id="vsv"> Serviço</label><div class="mut" style="margin-top:8px">Para dividir o pagamento: preencha os campos abaixo (um pode ficar em branco) e toque em Dividir pagamento.</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px"><input id="vpg-din" inputmode="decimal" placeholder="Dinheiro" autocomplete="off"><input id="vpg-pix" inputmode="decimal" placeholder="Pix" autocomplete="off"><input id="vpg-car" inputmode="decimal" placeholder="Cartão" autocomplete="off"></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px"><button class="pri" type="button" data-vv="din">Dinheiro</button><button class="pri" type="button" data-vv="pix">Pix</button><button class="pri" type="button" data-vv="car">Cartão</button><button class="pri" type="button" data-vv="mix" style="grid-column:span 3">Dividir pagamento</button></div>';
   tot.after(card);
   document.getElementById('vrd').value=today();
   var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
@@ -640,11 +640,11 @@ window.__fb=window.__fb||(async function(){
     else if(b.dataset.vv){
       var inp=document.getElementById('vrv'),v=num(inp.value);
       if(!(v>0)){msg('Digite o valor da venda.');return}
-      var t=rd(v),pxm=0;
-      if(b.dataset.vv==='mix'){pxm=rd(num(document.getElementById('vpx').value));if(isNaN(pxm)||!(pxm>0&&pxm<t)){msg('Para Pix + dinheiro, digite quanto foi no Pix: mais que zero e menos que '+R(t)+'.');return}}
+      var t=rd(v),pgm=null;
+      if(b.dataset.vv==='mix'){var rr=pgRead(t,'vpg-');if(rr.err){msg(rr.err);return}pgm=rr.pg}
       var dd=document.getElementById('vrd').value||today(),tt=dd===today()?Date.now():new Date(dd+'T12:00:00').getTime();
-      S.sales.push({id:uid(),t:tt,d:dd,pay:b.dataset.vv,px:pxm||undefined,tot:t,rec:t,cid:undefined,nf:document.getElementById('vnf').checked,srv:document.getElementById('vsv').checked,items:[{p:'avulso',n:'Venda avulsa',q:1,pr:t,c:0}]});
-      inp.value='';document.getElementById('vpx').value='';document.getElementById('vrd').value=today();document.getElementById('vnf').checked=false;document.getElementById('vsv').checked=false;save();render();msg('Venda de '+R(t)+' registrada em '+dd.split('-').reverse().join('/')+' ('+(b.dataset.vv==='mix'?'Pix '+R(pxm)+' + dinheiro '+R(rd(t-pxm)):PL[b.dataset.vv])+').');
+      S.sales.push({id:uid(),t:tt,d:dd,pay:b.dataset.vv,pg:pgm||undefined,tot:t,rec:t,cid:undefined,nf:document.getElementById('vnf').checked,srv:document.getElementById('vsv').checked,items:[{p:'avulso',n:'Venda avulsa',q:1,pr:t,c:0}]});
+      inp.value='';['din','pix','car'].forEach(function(k){document.getElementById('vpg-'+k).value=''});document.getElementById('vrd').value=today();document.getElementById('vnf').checked=false;document.getElementById('vsv').checked=false;save();render();msg('Venda de '+R(t)+' registrada em '+dd.split('-').reverse().join('/')+' ('+(pgm?pgTxt(pgm):PL[b.dataset.vv])+').');
     }
   });
   new MutationObserver(pintar).observe(tot,{childList:true});
@@ -772,7 +772,7 @@ window.__fb=window.__fb||(async function(){
     (S.buys||[]).forEach(function(b){if((b.d||'').slice(0,7)===m)l.push({id:b.id,d:b.d,desc:'Estoque: '+b.n+' ('+b.q+' un)'+(b.f?' - '+b.f:''),cat:'Mercadoria / Estoque',forma:'',v:rd(b.q*b.c),man:false,obs:''})});
     return l.sort(function(a,b){return a.d<b.d?1:a.d>b.d?-1:0});
   }
-  function vendas(m){var t=0,n=0,por={};(S.sales||[]).forEach(function(s){if((s.d||'').slice(0,7)===m){t+=s.tot;n++;if(s.pay==='mix'){var x=rd(Math.min(+s.px||0,s.tot));por.pix=(por.pix||0)+x;por.din=(por.din||0)+rd(s.tot-x)}else por[s.pay]=(por[s.pay]||0)+s.tot}});return {t:rd(t),n:n,por:por}}
+  function vendas(m){var t=0,n=0,por={};(S.sales||[]).forEach(function(s){if((s.d||'').slice(0,7)===m){t+=s.tot;n++;if(s.pay==='mix'){var g=splitOf(s);['din','pix','car'].forEach(function(k){if(g[k])por[k]=(por[k]||0)+g[k]})}else por[s.pay]=(por[s.pay]||0)+s.tot}});return {t:rd(t),n:n,por:por}}
   function ano(a){var t=0;(S.sales||[]).forEach(function(s){if((s.d||'').slice(0,4)===a)t+=s.tot});return rd(t)}
   function limite(a){var ab=cfg().abertura||'';if(ab.slice(0,4)===a){var mm=+ab.slice(5,7);return 6750*(13-mm)}return 81000}
   function proxDas(){var d=new Date(),a=d.getFullYear(),m=d.getMonth(),alvo=new Date(a,m,20);if(d.getDate()>20)alvo=new Date(a,m+1,20);var dias=Math.ceil((alvo-new Date(a,m,d.getDate()))/864e5);return {dias:dias,txt:alvo.toLocaleDateString('pt-BR')}}
@@ -798,7 +798,7 @@ window.__fb=window.__fb||(async function(){
   }
   function csv(){
     var m=mes(),L=[['Data','Tipo','Descrição','Categoria','Forma de pagamento','Valor (R$)','Chave de acesso','CNPJ do emitente']];
-    (S.sales||[]).filter(function(s){return (s.d||'').slice(0,7)===m}).sort(function(a,b){return a.t-b.t}).forEach(function(s){L.push([br(s.d),'Entrada','Venda: '+(s.items||[]).map(function(i){return i.q+'x '+i.n}).join(', '),'Vendas',PL[s.pay]||s.pay,fm(s.tot)])});
+    (S.sales||[]).filter(function(s){return (s.d||'').slice(0,7)===m}).sort(function(a,b){return a.t-b.t}).forEach(function(s){L.push([br(s.d),'Entrada','Venda: '+(s.items||[]).map(function(i){return i.q+'x '+i.n}).join(', '),'Vendas',payTxt(s),fm(s.tot)])});
     saidas(m).reverse().forEach(function(x){L.push([br(x.d),'Saída',x.desc,x.cat,PL[x.forma]||x.forma||'',fm(-x.v),x.chave?'="'+x.chave+'"':'',x.cnpj?'="'+x.cnpj+'"':''])});
     var v=vendas(m),ts=rd(saidas(m).reduce(function(s,x){return s+x.v},0));
     L.push(['','','','','','']);L.push(['','Total entradas','','','',fm(v.t)]);L.push(['','Total saídas','','','',fm(-ts)]);L.push(['','Sobra','','','',fm(v.t-ts)]);
@@ -958,7 +958,7 @@ window.__fb=window.__fb||(async function(){
   }
 
   var ST={novo:['Novo','#ffe38a','#5a4000'],sep:['Separado','#ffd0bd','#7a2a10'],pronto:['Pronto','#c5ecd3','#0f5a33'],ent:['Entregue','#dfe6f5','#27396b'],canc:['Cancelado','#f6cfcb','#7d1a12']};
-  function pag(o){return o.pay==='mix'?'Pix '+R(o.px)+(o.paid?' confirmado':' a confirmar')+' + dinheiro '+R(rd(o.total-o.px))+' na retirada':o.pay==='pix'?(o.paid?'Pix confirmado':'Pix a confirmar'):o.pay==='din'?'Dinheiro na retirada':o.pay==='car'?'Cartão na retirada':'Fiado'}
+  function pag(o){return o.pay==='mix'?pgTxt(pgOf(o))+(pgOf(o).pix>0?(o.paid?' (Pix confirmado)':' (Pix a confirmar)'):''):o.pay==='pix'?(o.paid?'Pix confirmado':'Pix a confirmar'):o.pay==='din'?'Dinheiro na retirada':o.pay==='car'?'Cartão na retirada':'Fiado'}
   function catOf(i){var p=null;try{p=P(i.p)}catch(e){}return p?p.cat:''}
   function organizar(){
     var po=window.__pedidos?window.__pedidos():{},arr=Object.keys(po).map(function(k){var o=po[k];o.id=k;return o});

@@ -103,9 +103,9 @@ details.card summary{cursor:pointer}
 <div class="srch"><input id="busca" type="search" placeholder="Buscar produto ou ler código" autocomplete="off"><button class="sec" data-a="scan" data-v="cart">Escanear</button></div><div class="chips" id="cats"></div>
 <section id="v-vender"><div class="tot" id="tot"></div>
 <div class="card" id="cart" hidden><b>Carrinho</b><div id="citems"></div>
-<div class="seg"><button data-a="pay" data-v="din">Dinheiro</button><button data-a="pay" data-v="pix">Pix</button><button data-a="pay" data-v="mix">Pix + dinheiro</button><button data-a="pay" data-v="car">Cartão</button><button data-a="pay" data-v="fia">Fiado</button></div>
+<div class="seg"><button data-a="pay" data-v="din">Dinheiro</button><button data-a="pay" data-v="pix">Pix</button><button data-a="pay" data-v="car">Cartão</button><button data-a="pay" data-v="mix">Dividir pagamento</button><button data-a="pay" data-v="fia">Fiado</button></div>
 <div id="cash"><label>Valor recebido (R$)<input id="rec" inputmode="decimal" placeholder="Em branco = valor exato"></label><div class="chips" id="quick"></div></div>
-<div id="mixrow" hidden><label>Quanto foi no Pix (R$)<input id="pxv" inputmode="decimal" placeholder="Ex.: 5 (o resto entra como dinheiro)"></label></div>
+<div id="mixrow" class="add" hidden><div class="mut">Quanto foi em cada forma? Pode deixar uma em branco: o app completa.</div><label>Dinheiro (R$)<input id="pg-din" inputmode="decimal"></label><label>Pix (R$)<input id="pg-pix" inputmode="decimal"></label><label>Cartão (R$)<input id="pg-car" inputmode="decimal"></label></div>
 <div id="fia" class="add" hidden><label>Cliente<select id="cli"></select></label><input id="ncli" placeholder="Ou cadastre um novo cliente" autocomplete="off"></div>
 <div class="troco" id="troco"></div>
 <button class="pri" data-a="done" id="done">Registrar venda</button></div>
@@ -171,12 +171,21 @@ const KEY='lojinha_v3',$=s=>document.querySelector(s);
 const DEF=()=>({products:[],sales:[],days:{},cfg:{},clients:[],led:[],loss:[],buys:[],adj:[]});
 let S=DEF(),cart={},pay='din',day=new Date().toLocaleDateString('sv-SE'),armed=null,ip=null,unlocked=false,catF='',stream=null,scanT=null,cnt={};
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const pgOf=o=>o.pg&&Object.keys(o.pg).length?o.pg:(o.px?{pix:o.px,din:Math.round((o.total-o.px)*100)/100}:{}),pgTxt=g=>[['din','Dinheiro'],['pix','Pix'],['car','Cartão']].filter(([k])=>g[k]>0).map(([k,n])=>n+' '+R(g[k])).join(' + ');
+function pgRead(total,pre){const g=k=>{const v=String(document.getElementById(pre+k).value).trim();return v===''?null:Math.round((parseFloat(v.replace(',','.'))||0)*100)/100};
+  const a={din:g('din'),pix:g('pix'),car:g('car')},ks=Object.keys(a),em=ks.filter(k=>a[k]===null),sum=ks.reduce((s,k)=>s+(a[k]||0),0);
+  if(em.length===1)a[em[0]]=Math.round((total-sum)*100)/100;
+  const pg={};let s2=0,neg=false;ks.forEach(k=>{const v=a[k]||0;if(v<0)neg=true;if(v>0){pg[k]=v;s2+=v}});
+  if(neg||Math.abs(s2-total)>0.005)return{err:'Os valores precisam somar '+R(total)+(s2>0?' (somam '+R(s2)+')':'')+'.'};
+  if(Object.keys(pg).length<2)return{err:'Para dividir, use pelo menos duas formas de pagamento.'};
+  return{pg}}
+const splitOf=s=>{if(s.pay!=='mix')return {[s.pay]:s.tot};if(s.pg&&Object.keys(s.pg).length)return s.pg;const x=Math.min(+s.px||0,s.tot);return {pix:x,din:Math.round((s.tot-x)*100)/100}},payTxt=s=>s.pay==='mix'?pgTxt(splitOf(s)):(PL[s.pay]||s.pay);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const num=v=>{v=parseFloat(String(v).replace(',','.'));return v>=0?v:NaN};
 const mn=p=>p.min??5,rd=v=>Math.round(v*100)/100,P=id=>S.products.find(x=>x.id===id);
-const PL={din:'Dinheiro',pix:'Pix',mix:'Pix + dinheiro',car:'Cartão',fia:'Fiado'},payTxt=s=>s.pay==='mix'?'Pix '+R(+s.px||0)+' + dinheiro '+R(rd(s.tot-(+s.px||0))):(PL[s.pay]||s.pay),hh=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const PL={din:'Dinheiro',pix:'Pix',mix:'Dividido',car:'Cartão',fia:'Fiado'},hh=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('lojinha_v2')||'{}'))}catch(e){}
 const priv=()=>!S.cfg.pin||unlocked,bal=id=>rd(S.led.filter(l=>l.cid===id).reduce((s,l)=>s+l.amt,0));
 function msg(t){const m=$('#msg');m.textContent=t;clearTimeout(msg.t);msg.t=setTimeout(()=>m.textContent='',5000)}
@@ -194,15 +203,15 @@ function checkout(){
   const ids=Object.keys(cart).filter(P);if(!ids.length)return;
   const tot=cartTotal();let rec=tot;
   if(pay==='din'&&$('#rec').value.trim()){rec=num($('#rec').value);if(isNaN(rec)||rec<tot){msg('O valor recebido é menor que o total.');return}}
-  let cid,px=0;
-  if(pay==='mix'){px=rd(num($('#pxv').value));if(isNaN(px)||!(px>0&&px<tot)){msg('Digite quanto foi no Pix: mais que zero e menos que '+R(tot)+'.');return}}
+  let cid,pgv;
+  if(pay==='mix'){const r=pgRead(tot,'pg-');if(r.err){msg(r.err);return}pgv=r.pg}
   if(pay==='fia'){const nn=$('#ncli').value.trim();if(nn){cid=uid();S.clients.push({id:cid,name:nn})}else cid=$('#cli').value;
     if(!cid){msg('Escolha ou cadastre o cliente do fiado.');return}}
   const items=ids.map(id=>{const p=P(id),q=cart[id];p.qty-=q;return{p:id,n:p.name,q,pr:p.price,c:p.cost||0}});
-  const sid=uid();S.sales.push(Object.assign({id:sid,t:Date.now(),d:today(),pay,tot,rec,cid,items},pay==='mix'?{px}:{}));if(cid)S.led.push({id:uid(),cid,t:Date.now(),d:today(),sid,amt:tot});
+  const sid=uid();S.sales.push(Object.assign({id:sid,t:Date.now(),d:today(),pay,tot,rec,cid,items},pgv?{pg:pgv}:{}));if(cid)S.led.push({id:uid(),cid,t:Date.now(),d:today(),sid,amt:tot});
   const tr=pay==='din'?rd(rec-tot):0;
-  cart={};$('#rec').value='';$('#pxv').value='';$('#ncli').value='';save();render();
-  msg(pay==='mix'?'Venda registrada: Pix '+R(px)+' + dinheiro '+R(rd(tot-px))+'.':tr>0?'Venda registrada. Troco: '+R(tr):'Venda registrada.');
+  cart={};$('#rec').value='';['din','pix','car'].forEach(k=>$('#pg-'+k).value='');$('#ncli').value='';save();render();
+  msg(pgv?'Venda registrada: '+pgTxt(pgv)+'.':tr>0?'Venda registrada. Troco: '+R(tr):'Venda registrada.');
 }
 function cancel(id){
   const s=S.sales.find(x=>x.id===id);if(!s)return;
@@ -225,7 +234,7 @@ function range(){
 function agg(ds=range()){
   const m={},pt={din:0,pix:0,car:0,fia:0,rec:0,old:0},get=(id,n)=>m[id]=m[id]||{n,q:0,r:0,c:0};
   ds.forEach(d=>Object.entries(S.days[d]||{}).forEach(([id,i])=>{const a=get(id,i.n);a.q+=i.q;a.r+=i.r;a.c+=i.c||0;pt.old+=i.r}));
-  S.sales.filter(s=>ds.includes(s.d)).forEach(s=>{if(s.pay==='mix'){const x=rd(Math.min(+s.px||0,s.tot));pt.pix+=x;pt.din+=rd(s.tot-x)}else pt[s.pay]+=s.tot;if(s.pay==='fia')return;s.items.forEach(i=>{const a=get(i.p,i.n);a.q+=i.q;a.r+=i.pr*i.q;a.c+=i.c*i.q})});
+  S.sales.filter(s=>ds.includes(s.d)).forEach(s=>{if(s.pay==='mix'){const g=splitOf(s);pt.din+=g.din||0;pt.pix+=g.pix||0;pt.car+=g.car||0}else pt[s.pay]+=s.tot;if(s.pay==='fia')return;s.items.forEach(i=>{const a=get(i.p,i.n);a.q+=i.q;a.r+=i.pr*i.q;a.c+=i.c*i.q})});
   S.led.filter(l=>l.amt<0&&ds.includes(l.d)).forEach(l=>{pt[l.m]+=-l.amt;pt.rec+=-l.amt});
   const lo={q:0,c:0};S.loss.filter(l=>ds.includes(l.d)).forEach(l=>{lo.q+=l.q;lo.c+=l.q*l.c});
   return{m,pt,lo};
@@ -233,7 +242,7 @@ function agg(ds=range()){
 const sum=m=>Object.values(m).reduce((s,i)=>({q:s.q+i.q,r:s.r+i.r,c:s.c+i.c}),{q:0,r:0,c:0});
 function troco(){
   const v=num($('#rec').value),t=cartTotal(),has=$('#rec').value.trim();
-  $('#troco').textContent=pay==='mix'?(()=>{const x=rd(num($('#pxv').value));return x>0&&x<t?'Pix '+R(x)+' + dinheiro '+R(rd(t-x)):''})():pay!=='din'||!has?'':(v>=t?'Troco: '+R(v-t):'O valor é menor que o total');
+  $('#troco').textContent=pay==='mix'?(()=>{const g=k=>{const v=$('#pg-'+k).value.trim();return v===''?null:(num(v)||0)},a=['din','pix','car'].map(g),s=a.reduce((x,y)=>x+(y||0),0),em=a.filter(y=>y===null).length;if(!a.some(y=>y!==null))return '';if(em===1&&s<=t)return 'O campo vazio fica com '+R(rd(t-s));return s<t?'Falta '+R(rd(t-s)):s>t?'Passou '+R(rd(s-t)):'Confere'})():pay!=='din'||!has?'':(v>=t?'Troco: '+R(v-t):'O valor é menor que o total');
 }
 function renderCart(){
   const ids=Object.keys(cart).filter(P);$('#cart').hidden=!ids.length;
@@ -379,7 +388,7 @@ document.addEventListener('click',e=>{
   else if(a==='imp')$('#imp').click();
   else if(a==='inst'){if(ip)ip.prompt();b.hidden=true}
 });
-document.addEventListener('input',e=>{if(e.target.id==='busca')render();else if(e.target.id==='rec'||e.target.id==='pxv')troco()});
+document.addEventListener('input',e=>{if(e.target.id==='busca')render();else if(e.target.id==='rec'||/^pg-/.test(e.target.id))troco()});
 document.addEventListener('input',e=>{const k=e.target.dataset.cnt;if(!k)return;const p=P(k);if(!p)return;const v=e.target.value;
   if(v==='')delete cnt[k];else cnt[k]=Math.max(0,Math.round(+v));
   const d=cnt[k]===undefined?'':cnt[k]-p.qty,b=e.target.nextElementSibling;b.textContent=d===''?'':(d>0?'+':'')+d;b.className=d!==''&&d<0?'neg':''});
@@ -436,14 +445,14 @@ window.renderPed=()=>{
     ol=orders.filter(o=>o.st==='ent'||o.st==='canc').sort((a,b)=>b.t-a.t).slice(0,8),nw=ac.filter(o=>o.st==='novo').length;
   $('#n-ped').textContent=nw?'Pedidos ('+nw+')':'Pedidos';
   const bs=o=>{const x=[];
-    if((o.pay==='pix'||o.pay==='mix')&&!o.paid&&o.st!=='canc')x.push(btn('opix','','Pix recebido','sec',o.id));
+    if((o.pay==='pix'||(o.pay==='mix'&&pgOf(o).pix>0))&&!o.paid&&o.st!=='canc')x.push(btn('opix','','Pix recebido','sec',o.id));
     if(o.st==='novo')x.push(btn('ost','sep','Separar','pri',o.id));
     if(o.st==='sep')x.push(btn('ost','pronto','Pronto','pri',o.id));
     if(o.st==='sep'||o.st==='pronto')x.push(btn('ost','ent','Entregue','pri',o.id));
     if(o.code&&(o.st==='sep'||o.st==='pronto'))x.push(btn('oskip','',skipArm===o.id?'Confirmar: entregar sem código':'Entregar sem código','sec',o.id));
     if(['novo','sep','pronto'].includes(o.st))x.push(btn('ost','canc','Cancelar','sec',o.id));
     return x.join('')};
-  const card=o=>`<div class="row"><div class="rh"><b class="nmi">${esc(o.name)}</b><b>${R(o.total)}</b></div><div class="mut">${hh(o.t)}, ${(o.items||[]).map(i=>`${i.q}x ${esc(i.n)}`).join(', ')}</div><div class="mut">${o.pay==='mix'?'Pix '+R(o.px)+(o.paid?' confirmado':' a confirmar')+' + dinheiro '+R(rd(o.total-o.px))+' na retirada':o.pay==='pix'?(o.paid?'Pix confirmado':'Pix a confirmar'):o.pay==='din'?'Dinheiro na retirada':o.pay==='car'?'Cartão na retirada':'Fiado'}, ${ST[o.st]||o.st}</div>${codeIn(o)}<div class="two">${bs(o)}</div></div>`;
+  const card=o=>`<div class="row"><div class="rh"><b class="nmi">${esc(o.name)}</b><b>${R(o.total)}</b></div><div class="mut">${hh(o.t)}, ${(o.items||[]).map(i=>`${i.q}x ${esc(i.n)}`).join(', ')}</div><div class="mut">${o.pay==='mix'?pgTxt(pgOf(o))+(pgOf(o).pix>0?(o.paid?' (Pix confirmado)':' (Pix a confirmar)'):'')+', resto na retirada':o.pay==='pix'?(o.paid?'Pix confirmado':'Pix a confirmar'):o.pay==='din'?'Dinheiro na retirada':o.pay==='car'?'Cartão na retirada':'Fiado'}, ${ST[o.st]||o.st}</div>${codeIn(o)}<div class="two">${bs(o)}</div></div>`;
   $('#plist').innerHTML=(ac.concat(ol).map(card).join(''))||'<p class="mut">Nenhum pedido ainda.</p>';
   $('#clist').innerHTML=Object.entries(cust).map(([id,c])=>`<div class="row"><div class="rh"><b class="nmi">${esc(c.name)}</b><b>${R(bal(id))}</b></div><div class="mut">${esc(c.email||'')}</div><div class="two"><input id="l-${id}" inputmode="decimal" placeholder="Limite (R$)" value="${c.limit||''}">${btn('olim','','Salvar limite','sec',id)}</div>${btn('ofia','',c.fiadoOk?'Bloquear fiado':'Liberar fiado',c.fiadoOk?'sec':'pri',id)}</div>`).join('')||(cerr?'<p class="mut">Não consegui carregar os clientes: '+cerr+'.</p>':'<p class="mut">Nenhum cliente apareceu ainda. Quem criou a conta antes das últimas atualizações aparece depois de abrir o app da loja uma vez.</p>');
 };
@@ -496,12 +505,12 @@ async function trans(o,v){
   }else if(v==='canc'&&(o.st==='sep'||o.st==='pronto')){
     its.forEach(i=>{const p=P(i.p);if(p)p.qty+=i.q});save();
   }else if(v==='ent'){
-    if((o.pay==='pix'||o.pay==='mix')&&!o.paid){msg('Confirme o Pix recebido antes de entregar.');return}
+    if((o.pay==='pix'||(o.pay==='mix'&&pgOf(o).pix>0))&&!o.paid){msg('Confirme o Pix recebido antes de entregar.');return}
     const items=its.filter(i=>P(i.p)).map(i=>({p:i.p,n:P(i.p).name,q:i.q,pr:P(i.p).price,c:P(i.p).cost||0}));
     const tot=Math.max(0,rd(items.reduce((s,i)=>s+i.pr*i.q,0)-(+o.desc||0))),sid='o'+o.id;
     if(o.pay==='fia'&&cust[o.uid]&&bal(o.uid)+tot>(cust[o.uid].limit||0)){msg('Passa do limite de fiado deste cliente. Aumente o limite em Clientes do app.');return}
     if(!S.sales.some(s=>s.id===sid)){
-      S.sales.push({id:sid,t:Date.now(),d:today(),pay:o.pay==='fia'?'fia':(o.pay==='din'||o.pay==='car'||o.pay==='mix'?o.pay:'pix'),tot,rec:tot,cid:o.pay==='fia'?o.uid:undefined,items,...(o.pay==='mix'?{px:Math.min(+o.px||0,tot)}:{})});
+      S.sales.push({id:sid,t:Date.now(),d:today(),pay:o.pay==='fia'?'fia':(o.pay==='din'||o.pay==='car'||o.pay==='mix'?o.pay:'pix'),tot,rec:tot,cid:o.pay==='fia'?o.uid:undefined,items,...(o.pay==='mix'?{pg:(()=>{const g={...pgOf(o)},d=rd(tot-Object.values(g).reduce((s,v)=>s+v,0)),k=g.din!==undefined?'din':Object.keys(g)[0];if(k)g[k]=Math.max(0,rd(g[k]+d));return g})()}:{})});
       if(o.pay==='fia'){if(!S.clients.some(c=>c.id===o.uid))S.clients.push({id:o.uid,name:o.name});S.led.push({id:uid(),cid:o.uid,t:Date.now(),d:today(),sid,amt:tot})}
       save();
     }

@@ -158,9 +158,9 @@ main{padding-top:14px}
 <label>Observação (opcional)<input id="obs" maxlength="140" placeholder="Ex.: sem granola, calda à parte" autocomplete="off"></label>
 <label>Retirada<select id="ret"><option value="">O quanto antes</option><option value="Em 15 minutos">Em 15 minutos</option><option value="Em 30 minutos">Em 30 minutos</option><option value="Em 1 hora">Em 1 hora</option></select></label>
 <input id="retdt" type="datetime-local" hidden>
-<label>Pagamento<select id="pay"><option value="pix">Pix</option><option value="mix">Pix + dinheiro na retirada</option><option value="din">Dinheiro na retirada</option><option value="car">Cartão na retirada</option><option value="fia" id="ofia">Fiado</option></select></label>
+<label>Pagamento<select id="pay"><option value="pix">Pix</option><option value="mix">Dividir pagamento (dinheiro, Pix, cartão)</option><option value="din">Dinheiro na retirada</option><option value="car">Cartão na retirada</option><option value="fia" id="ofia">Fiado</option></select></label>
 <input id="trocopara" inputmode="decimal" placeholder="Troco para quanto? (opcional)" autocomplete="off" hidden>
-<input id="pixparte" inputmode="decimal" placeholder="Quanto vai pagar no Pix? (o resto, em dinheiro na retirada)" autocomplete="off" hidden>
+<div id="pixparte" hidden style="display:grid;gap:8px"><div class="mut">Quanto vai pagar em cada forma? Pode deixar uma em branco: o app completa. Dinheiro e cartão são pagos na retirada.</div><input id="pg-din" inputmode="decimal" placeholder="Dinheiro (R$)" autocomplete="off"><input id="pg-pix" inputmode="decimal" placeholder="Pix (R$)" autocomplete="off"><input id="pg-car" inputmode="decimal" placeholder="Cartão (R$)" autocomplete="off"><div class="mut" id="pg-hint"></div></div>
 <div class="mut" id="pixnote">Depois de enviar o pedido, o código Pix aparece em Meus pedidos.</div>
 <button class="pri" data-a="order">Fazer pedido: <span id="ctot"></span></button></div>
 <button id="bar" data-a="sheet" hidden><span id="bn"></span><b id="bt"></b><span class="go">Ver pedido</span></button>
@@ -193,8 +193,16 @@ function pixKey(k){
   if(d.length===10)return '+55'+d;
   return d.length>=11&&/^[\d.\/-]+$/.test(k)?d:k;
 }
+const pgOf=o=>o.pg&&Object.keys(o.pg).length?o.pg:(o.px?{pix:o.px,din:Math.round((o.total-o.px)*100)/100}:{}),pgTxt=g=>[['din','Dinheiro'],['pix','Pix'],['car','Cartão']].filter(([k])=>g[k]>0).map(([k,n])=>n+' '+R(g[k])).join(' + ');
+function pgRead(total,pre){const g=k=>{const v=String(document.getElementById(pre+k).value).trim();return v===''?null:Math.round((parseFloat(v.replace(',','.'))||0)*100)/100};
+  const a={din:g('din'),pix:g('pix'),car:g('car')},ks=Object.keys(a),em=ks.filter(k=>a[k]===null),sum=ks.reduce((s,k)=>s+(a[k]||0),0);
+  if(em.length===1)a[em[0]]=Math.round((total-sum)*100)/100;
+  const pg={};let s2=0,neg=false;ks.forEach(k=>{const v=a[k]||0;if(v<0)neg=true;if(v>0){pg[k]=v;s2+=v}});
+  if(neg||Math.abs(s2-total)>0.005)return{err:'Os valores precisam somar '+R(total)+(s2>0?' (somam '+R(s2)+')':'')+'.'};
+  if(Object.keys(pg).length<2)return{err:'Para dividir, use pelo menos duas formas de pagamento.'};
+  return{pg}}
 function pixCode(o){
-  const p='000201010211'+tl('26',tl('00','br.gov.bcb.pix')+tl('01',pixKey(cfg.pix)))+'52040000'+'5303986'+tl('54',(+(o.pay==='mix'?o.px:o.total)).toFixed(2))+'5802BR'+tl('59',asc(cfg.nome||'LOJA',25))+tl('60',asc(cfg.cidade||'BRASIL',15))+tl('62',tl('05',String(o.id).replace(/[^A-Za-z0-9]/g,'').slice(0,20)||'***'))+'6304';
+  const p='000201010211'+tl('26',tl('00','br.gov.bcb.pix')+tl('01',pixKey(cfg.pix)))+'52040000'+'5303986'+tl('54',(+(o.pay==='mix'?(pgOf(o).pix||0):o.total)).toFixed(2))+'5802BR'+tl('59',asc(cfg.nome||'LOJA',25))+tl('60',asc(cfg.cidade||'BRASIL',15))+tl('62',tl('05',String(o.id).replace(/[^A-Za-z0-9]/g,'').slice(0,20)||'***'))+'6304';
   return p+crc(p);
 }
 const hm=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()),g=t=>+p.find(x=>x.type===t).value;return (g('hour')%24)*60+g('minute')};
@@ -202,9 +210,9 @@ const mins=s=>{const [h,m]=String(s||'0:0').split(':');return +h*60+(+m||0)};
 const aberta=c=>{if(c.open===false)return false;if((window.__lotado||0)>Date.now())return false;if(!c.auto)return true;const n=hm(),a=mins(c.from||'07:00'),f=mins(c.to||'23:00');return a<=f?(n>=a&&n<f):(n>=a||n<f)};
 const PR=v=>{const [i,c]=(+v||0).toFixed(2).split('.');return `<span class="price" aria-label="${R(v)}"><span class="rs">R$</span><span class="pi">${(+i).toLocaleString('pt-BR')}</span><span class="pc">,${c}</span></span>`};
 function ocard(o){
-  const pix=(o.pay==='pix'||o.pay==='mix')&&!o.paid&&o.st!=='canc';
-  return `<div class="row"><div class="rh"><span class="pill s-${o.st}">${ST[o.st]||o.st}</span><b>${R(o.total)}</b></div><div class="mut">${new Date(o.t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}: ${(o.items||[]).map(i=>`${i.q}x ${esc(i.n)}`).join(', ')}</div><div class="mut">${o.pay==='mix'?(R(o.px)+' no Pix'+(o.paid?' (confirmado pela loja)':'')+' + '+R(o.total-o.px)+' em dinheiro na retirada'):o.pay==='pix'?(o.paid?'Pix confirmado pela loja':'Pagamento: Pix'):o.pay==='din'?'Pagamento: dinheiro na retirada':o.pay==='car'?'Pagamento: cartão na retirada':'Pagamento: fiado'}</div>${o.code&&['novo','sep','pronto'].includes(o.st)?`<div class="codigo"><span>Código de retirada</span><b>${o.code}</b><small>Diga este número ao retirar. Não compartilhe com ninguém.</small></div>`:''}`
-  +(pix?(cfg.pix?`<div class="mut">Pague ${R(o.pay==='mix'?o.px:o.total)} por Pix${o.pay==='mix'?' (o restante, '+R(o.total-o.px)+', é em dinheiro na retirada)':''}: copie o código abaixo e cole no app do seu banco, em Pix Copia e Cola. A loja confirma quando o pagamento chegar.</div><textarea readonly rows="4" id="pc-${o.id}" onfocus="this.select()">${pixCode(o)}</textarea><button class="pri" data-a="pix" data-id="${o.id}">Copiar código Pix</button>`:'<div class="mut">A loja ainda não cadastrou a chave Pix. Fale com a loja.</div>'):'')
+  const pix=(o.pay==='pix'||(o.pay==='mix'&&(pgOf(o).pix||0)>0))&&!o.paid&&o.st!=='canc';
+  return `<div class="row"><div class="rh"><span class="pill s-${o.st}">${ST[o.st]||o.st}</span><b>${R(o.total)}</b></div><div class="mut">${new Date(o.t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}: ${(o.items||[]).map(i=>`${i.q}x ${esc(i.n)}`).join(', ')}</div><div class="mut">${o.pay==='mix'?('Pagamento: '+pgTxt(pgOf(o))+(pgOf(o).pix>0&&o.paid?' (Pix confirmado pela loja)':'')+'. Dinheiro e cartão na retirada.'):o.pay==='pix'?(o.paid?'Pix confirmado pela loja':'Pagamento: Pix'):o.pay==='din'?'Pagamento: dinheiro na retirada':o.pay==='car'?'Pagamento: cartão na retirada':'Pagamento: fiado'}</div>${o.code&&['novo','sep','pronto'].includes(o.st)?`<div class="codigo"><span>Código de retirada</span><b>${o.code}</b><small>Diga este número ao retirar. Não compartilhe com ninguém.</small></div>`:''}`
+  +(pix?(cfg.pix?`<div class="mut">Pague ${R(o.pay==='mix'?pgOf(o).pix:o.total)} por Pix${o.pay==='mix'?' (o restante é na retirada)':''}: copie o código abaixo e cole no app do seu banco, em Pix Copia e Cola. A loja confirma quando o pagamento chegar.</div><textarea readonly rows="4" id="pc-${o.id}" onfocus="this.select()">${pixCode(o)}</textarea><button class="pri" data-a="pix" data-id="${o.id}">Copiar código Pix</button>`:'<div class="mut">A loja ainda não cadastrou a chave Pix. Fale com a loja.</div>'):'')
   +(o.st==='novo'&&cfg.wa?`<button class="sec" data-a="zap" data-id="${o.id}">Avisar a loja no WhatsApp</button>`:'')
   +(o.st==='novo'?`<button class="del" data-a="ocanc" data-id="${o.id}">Cancelar pedido</button>`:'')+`</div>`;
 }
@@ -213,7 +221,7 @@ function render(){
   $('#grid').classList.toggle('list',view==='lista');document.querySelectorAll('.vt button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===view));
   const cs=[...new Set(prods.map(p=>p.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));if(catF&&!cs.includes(catF))catF='';
   $('#cats').innerHTML=cs.length?['',...cs].map(c=>`<button data-a="cat" data-v="${esc(c)}" aria-pressed="${c===catF}">${c?esc(c):'Todas'}</button>`).join(''):'';
-  {const pv=$('#pay').value;$('#pixnote').hidden=pv!=='pix'&&pv!=='mix';$('#pixparte').hidden=pv!=='mix';$('#pixnote').textContent=pv==='mix'?'Digite acima quanto vai pagar no Pix. O restante você paga em dinheiro ao retirar. Depois de enviar, o código Pix aparece em Meus pedidos.':'Depois de enviar o pedido, o código Pix aparece em Meus pedidos.'}
+  {const pv=$('#pay').value;$('#pixnote').hidden=pv!=='pix';$('#pixparte').hidden=pv!=='mix'}
   const cl=$('#closed');cl.hidden=open;if(!open)cl.textContent=(window.__lotado||0)>Date.now()?'Muitos pedidos no momento! Voltamos a receber pedidos às '+new Date(window.__lotado).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.':cfg.open===false?'A loja não está recebendo pedidos agora. Volte mais tarde.':'Estamos fechados agora. Abrimos às '+(cfg.from||'07:00')+'.';
   const f=$('#busca').value.trim().toLowerCase(),ids=Object.keys(cart).filter(P),tot=ids.reduce((s,id)=>s+P(id).price*cart[id],0);
   $('#grid').innerHTML=!loaded?'<div class="sk"></div>'.repeat(4):(prods.filter(p=>p.name.toLowerCase().includes(f)&&(!catF||p.cat===catF)).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(p=>{const c=cart[p.id]||0;
@@ -234,13 +242,13 @@ async function order(){
   const ids=Object.keys(cart).filter(P);if(!ids.length)return;
   const ri=retInfo();if(ri.err){msg(ri.err);return}
   const code=String(100+crypto.getRandomValues(new Uint32Array(1))[0]%900);
-  const items=ids.map(id=>({p:id,n:P(id).name,q:cart[id],pr:P(id).price})),total0=Math.round(items.reduce((s,i)=>s+i.pr*i.q,0)*100)/100,dsc=desc(total0),total=Math.round((total0-dsc)*100)/100,pay=$('#pay').value,px=0;
-  if(pay==='mix'){px=Math.round((parseFloat(String($('#pixparte').value).replace(',','.'))||0)*100)/100;if(!(px>0&&px<total)){msg('Digite quanto vai pagar no Pix. Precisa ser maior que zero e menor que '+R(total)+'.');return}}
+  const items=ids.map(id=>({p:id,n:P(id).name,q:cart[id],pr:P(id).price})),total0=Math.round(items.reduce((s,i)=>s+i.pr*i.q,0)*100)/100,dsc=desc(total0),total=Math.round((total0-dsc)*100)/100,pay=$('#pay').value,pgv={};
+  if(pay==='mix'){const r=pgRead(total,'pg-');if(r.err){msg(r.err);return}pgv=r.pg}
   if(pay==='fia'&&(cust.balance||0)+total>(cust.limit||0)){msg('Esse pedido passa do seu limite de fiado.');return}
-  const ref=await addDoc(collection(db,'orders'),{uid:me.uid,name:cust.name||me.displayName||'Cliente',items,total,pay,px,st:'novo',paid:false,code,obs:($('#obs').value||'').trim().slice(0,140),ret:ri.txt,agenda:ri.ts,troco:pay==='din'?(parseFloat(String($('#trocopara').value).replace(',','.'))||0):0,cupom:dsc>0&&window.__cupom?window.__cupom.code:'',desc:dsc,t:Date.now()});
-  cart={};sheet=false;$('#obs').value='';$('#ret').value='';$('#retdt').value='';$('#retdt').hidden=true;$('#trocopara').value='';$('#pixparte').value='';window.__cupom=null;{const ci=document.getElementById('cupom');if(ci)ci.value=''}render();let ok=false;
+  const ref=await addDoc(collection(db,'orders'),{uid:me.uid,name:cust.name||me.displayName||'Cliente',items,total,pay,pg:pgv,st:'novo',paid:false,code,obs:($('#obs').value||'').trim().slice(0,140),ret:ri.txt,agenda:ri.ts,troco:pay==='din'?(parseFloat(String($('#trocopara').value).replace(',','.'))||0):0,cupom:dsc>0&&window.__cupom?window.__cupom.code:'',desc:dsc,t:Date.now()});
+  cart={};sheet=false;$('#obs').value='';$('#ret').value='';$('#retdt').value='';$('#retdt').hidden=true;$('#trocopara').value='';['din','pix','car'].forEach(k=>$('#pg-'+k).value='');window.__cupom=null;{const ci=document.getElementById('cupom');if(ci)ci.value=''}render();let ok=false;
   if(cfg.ntfy)fetch('https://ntfy.sh/'+encodeURIComponent(cfg.ntfy)+'/publish?title='+encodeURIComponent('Novo pedido')+'&priority=high&tags=shopping_cart&message='+encodeURIComponent(items.reduce((s,i)=>s+i.q,0)+' item(ns), '+R(total)+'. Abra o app para ver.'),{mode:'no-cors'}).catch(()=>{});
-  if((pay==='pix'||pay==='mix')&&cfg.pix){try{await navigator.clipboard.writeText(pixCode({id:ref.id,total,pay,px}));ok=true}catch(e){}}
+  if((pay==='pix'||(pay==='mix'&&pgv.pix>0))&&cfg.pix){try{await navigator.clipboard.writeText(pixCode({id:ref.id,total,pay,pg:pgv}));ok=true}catch(e){}}
   msg((ok?'Pedido enviado! Código Pix copiado: cole no app do seu banco. ':'Pedido enviado! ')+'Seu código de retirada: '+code+'. Guarde-o.');
   tab='ped';render();scrollTo({top:0,behavior:'smooth'});
 }
@@ -268,7 +276,8 @@ document.addEventListener('click',async e=>{
     else if(a==='inst'){if(ip)ip.prompt();b.hidden=true}
   }catch(er){erro(er)}
 });
-document.addEventListener('input',e=>{if(e.target.id==='busca')render()});
+document.addEventListener('input',e=>{if(e.target.id==='busca')render();else if(/^pg-(din|pix|car)$/.test(e.target.id)){const s=['din','pix','car'].reduce((a,k)=>a+(parseFloat(String($('#pg-'+k).value).replace(',','.'))||0),0);$('#pg-hint').textContent=s>0?'Soma até agora: '+R(s):''}});
+window.pgRead=pgRead;
 document.addEventListener('change',e=>{if(e.target.id==='pay')render()});
 onAuthStateChanged(auth,u=>{
   unsubs.forEach(f=>f());unsubs=[];healing=false;me=u;cust={};orders=[];cart={};loaded=false;sheet=false;tab='loja';
